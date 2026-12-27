@@ -50,7 +50,7 @@ export async function open(root,{id,name,voice,onUse,onClose}){
   try{await cam()}catch(e){tell(e?.name==='NotAllowedError'?'The camera is blocked here. It works in the installed app once you allow it.':'No camera could be opened.');return{stop}}
   let det;try{det=await loadPose()}catch(e){tell('Body tracking could not load. Check your signal and try again.');return{stop}}
   if(!run)return{stop};try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
-  try{fig=new Figure(q('cf'),{dist:4.6,mid:.85,az:20})}catch(e){}
+  try{fig=new Figure(q('cf'));fig.dist=4.6;fig.az=.35}catch(e){}
   tell('Step into view, side on.');
   const loop=()=>{if(!run)return;requestAnimationFrame(loop);if(vid.readyState<2||vid.currentTime===last)return;last=vid.currentTime;const t=performance.now(),R=det.detectForVideo(vid,t),P=R.landmarks[0],W=R.worldLandmarks[0],cv=q('co'),g=cv.getContext('2d');if(cv.width!==vid.videoWidth){cv.width=vid.videoWidth;cv.height=vid.videoHeight}g.clearRect(0,0,cv.width,cv.height);
     if(!P){seen=0;if(started&&t-flash>2500)tell('I lost you. Step back into view.');return}

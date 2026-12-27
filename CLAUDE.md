@@ -5,7 +5,7 @@ Strength log, planner and gym partner. Static files, no build step.
 ## Files
 
 - `index.html`: the app. `L` is the lift library, `PLAN` the sessions, `target()` the progression rules.
-- `figure.js`: the 3D figure. Each entry in `POSES` gives the two ends of a rep; inverse kinematics does the rest. Every id in `L` needs one.
+- `figure.js`: the 3D figure. The body is the MIT-licensed wooden mannequin in `vendor/mannequin` (keep its LICENSE.txt and the credit in Settings); `pose()` turns joint positions into its bone rotations, and its bone lengths set `B`. Each entry in `POSES` gives the two ends of a rep; inverse kinematics does the rest. Equipment, including the rowing machine, is built in `lift()`. Every id in `L` needs one.
 - `learn.js`: the Learn tab (body map, flip-through deck, workout builder, lessons, quiz). Lift facts (`m` main muscles, `h` helpers, `w` why, `x` mistake, `e`/`d` easier and harder) live in `L`. Claims in lessons carry a source in `SRC`; keep it that way.
 - `coach.js`: camera coach. `Judge` turns joint positions into reps and cues and can be tested without a camera by feeding it `solve()` output. `WATCH` lists the lifts it knows; keep it in step with `COACHED` in `index.html`.
 - `sw.js`: bump `VERSION` whenever a shell file changes.

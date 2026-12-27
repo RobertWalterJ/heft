@@ -1,8 +1,8 @@
 /* Heft service worker. Bump VERSION whenever a shell file changes.
    This origin is shared with other apps: only caches that start with "heft-" are ever touched. */
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const SHELL = "heft-shell-" + VERSION, FONTS = "heft-fonts", POSE = "heft-pose-0.10.21";
-const FILES = ["./", "index.html", "figure.js", "coach.js", "learn.js", "vendor/three.module.min.js", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
+const FILES = ["./", "index.html", "figure.js", "coach.js", "learn.js", "vendor/three.module.min.js", "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/mannequin/mannequin.glb", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 const FONT_CSS = "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap";
 self.addEventListener("install", (e) => {
   e.waitUntil(Promise.all([

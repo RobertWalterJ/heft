@@ -15,4 +15,4 @@ A strength training notebook, planner and gym partner that installs on a phone a
 
 ## Libraries
 
-Self-hosted in `vendor/`: three.js 0.170.0 (MIT) and MediaPipe Tasks Vision 0.10.21 with the Pose Landmarker Lite model (Apache 2.0).
+Self-hosted in `vendor/`: the wooden mannequin from [Desk Break](https://github.com/shlomorsh/desk-break) by Shlomy Reshef (MIT), three.js 0.170.0 with its GLTFLoader (MIT) and MediaPipe Tasks Vision 0.10.21 with the Pose Landmarker Lite model (Apache 2.0).
