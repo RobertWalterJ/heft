@@ -1,0 +1,17 @@
+# Heft
+
+A strength training notebook, planner and gym partner that installs on a phone and works offline. It is built around training for rowing.
+
+- **Today:** the next session, the weights to use and one Start button.
+- **In the gym:** one lift per screen, the plates to load, last time's result, quick logging and a rest timer. Partners take turns on one phone.
+- **Show me how:** a 3D figure demonstrates every lift. Drag to turn it.
+- **Camera coach:** counts reps and gives short cues on nine lifts. Tracking runs on the phone and no video is stored or sent.
+- **Progress:** estimated one-rep max, weekly hard sets, body weight trend and erg tests.
+
+## Run locally
+
+`python -m http.server 8000`, then open http://localhost:8000. There is no build step. The camera needs localhost or https.
+
+## Libraries
+
+Self-hosted in `vendor/`: three.js 0.170.0 (MIT) and MediaPipe Tasks Vision 0.10.21 with the Pose Landmarker Lite model (Apache 2.0).

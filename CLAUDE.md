@@ -1,0 +1,29 @@
+# Heft
+
+Strength log, planner and gym partner. Static files, no build step.
+
+## Files
+
+- `index.html`: the app. `L` is the lift library, `PLAN` the sessions, `target()` the progression rules.
+- `figure.js`: the 3D figure. Each entry in `POSES` gives the two ends of a rep; inverse kinematics does the rest. Every id in `L` needs one.
+- `coach.js`: camera coach. `Judge` turns joint positions into reps and cues and can be tested without a camera by feeding it `solve()` output. `WATCH` lists the lifts it knows; keep it in step with `COACHED` in `index.html`.
+- `sw.js`: bump `VERSION` whenever a shell file changes.
+
+## Rules
+
+- The first thing on screen is what the lifter needs now. Yellow means lift, blue means rest.
+- Weights are stored in kilograms and shown in the chosen unit.
+- The camera coach only says what one camera can judge. It cannot see a rounded back, so never claim it. No video is saved or sent.
+- Saved data lives under `heft:state`. Old saves must keep loading.
+- No em dashes in code, UI or docs.
+- Demonstrations are drawn by `figure.js`. Do not add photos or clips without a clear licence.
+
+## PWA identity (origin shared with other apps)
+
+- Manifest `id`, `scope` and `start_url` stay `/heft/`. Caches start with `heft-`, storage keys with `heft:`.
+- The service worker deletes only its own old caches, never calls global `caches.match()`, and never serves the manifest from cache.
+- Changing the id or scope makes Chrome treat this as a new app.
+
+## GitHub Actions
+
+Use as few minutes as possible. Pages serves the branch directly, so no workflow is needed.

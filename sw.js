@@ -1,0 +1,28 @@
+/* Heft service worker. Bump VERSION whenever a shell file changes.
+   This origin is shared with other apps: only caches that start with "heft-" are ever touched. */
+const VERSION = "0.1.0";
+const SHELL = "heft-shell-" + VERSION, FONTS = "heft-fonts", POSE = "heft-pose-0.10.21";
+const FILES = ["./", "index.html", "figure.js", "coach.js", "vendor/three.module.min.js", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
+const FONT_CSS = "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap";
+self.addEventListener("install", (e) => {
+  e.waitUntil(Promise.all([
+    caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "no-cache" })))),
+    caches.open(FONTS).then((c) => c.add(new Request(FONT_CSS, { mode: "cors" }))).catch(() => {})
+  ]));
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys()
+    .then((ks) => Promise.all(ks.filter((k) => (k.startsWith("heft-shell-") && k !== SHELL) || (k.startsWith("heft-pose-") && k !== POSE)).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener("message", (e) => { if (e.data === "skipWaiting") self.skipWaiting(); });
+const keep = (name, req) => caches.open(name).then((c) => c.match(req).then((hit) => hit || fetch(req).then((r) => { if (r.ok) c.put(req, r.clone()); return r; })));
+self.addEventListener("fetch", (e) => {
+  const req = e.request, url = new URL(req.url), root = new URL("./", location.href).pathname;
+  if (req.method !== "GET") return;
+  if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") return e.respondWith(keep(FONTS, req));
+  if (url.origin !== location.origin || !url.pathname.startsWith(root)) return;
+  if (url.pathname.endsWith("/manifest.webmanifest")) return e.respondWith(fetch(req, { cache: "no-cache" }));
+  if (url.pathname.startsWith(root + "vendor/pose/")) return e.respondWith(keep(POSE, req));  // about 16 MB, fetched the first time the camera coach opens
+  e.respondWith(caches.open(SHELL).then((c) => c.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).catch(() => req.mode === "navigate" ? c.match("index.html") : Response.error()))));
+});
