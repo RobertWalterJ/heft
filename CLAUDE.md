@@ -15,6 +15,8 @@ Strength log, planner and gym partner. Static files, no build step.
 
 - Robert lifts heavier than a beginner and writes loads as plates a side, so weights and reps can be typed (tap the number) and the plate picture matters. `L[id].bar` sets a bar weight other than 45 lb (the hex bar is 55).
 - The first thing on screen is what the lifter needs now. Yellow means lift, blue means rest.
+- One screen, no scrolling: every tab and the in-gym screen must show all their controls and key info without scrolling at 360 x 740 and up. Split content into sections (segmented tabs, sheets, full-screen pages) instead of stacking it. Only long lists and reading text may scroll, with their controls pinned. Check with a fit test (scrollHeight within clientHeight) before releasing.
+- Screen and state changes go through `vt()` (a short cross-fade); taps that only change a number redraw directly.
 - Weights are stored in kilograms and shown in the chosen unit.
 - The camera coach only says what one camera can judge. It cannot see a rounded back, so never claim it. No video is saved or sent.
 - Saved data lives under `heft:state`. Old saves must keep loading.
