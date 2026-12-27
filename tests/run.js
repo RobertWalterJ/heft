@@ -1,0 +1,438 @@
+/* Browser tests for Heft.
+
+   Run all:   node tests/run.js
+   Run some:  node tests/run.js fit gym
+
+   Needs Node 18 or newer and Playwright with Chromium:
+     npm install --no-save playwright && npx playwright install chromium
+
+   The tests serve this folder on a local port and drive the app in a phone-sized browser.
+   On localhost the app loads sample training, which the tests rely on. */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const ROOT = path.join(__dirname, '..');
+const TYPES = {
+  html: 'text/html',
+  js: 'text/javascript',
+  mjs: 'text/javascript',
+  css: 'text/css',
+  json: 'application/json',
+  svg: 'image/svg+xml',
+  png: 'image/png',
+  wasm: 'application/wasm',
+  webmanifest: 'application/manifest+json',
+};
+const PHONES = [
+  [400, 860],
+  [360, 740],
+  [412, 880],
+];
+let BASE;
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    let file = path.normalize(decodeURIComponent(req.url.split('?')[0]));
+    if (file.endsWith(path.sep)) file += 'index.html';
+    file = path.join(ROOT, file);
+    if (!file.startsWith(ROOT) || !fs.existsSync(file)) return res.writeHead(404).end();
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).slice(1)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
+}
+
+/* one check that failed is recorded, and the suite carries on */
+function checker(suite) {
+  const failed = [];
+  const check = (what, ok) => {
+    if (!ok) failed.push(what);
+  };
+  check.failed = failed;
+  check.suite = suite;
+  return check;
+}
+
+async function open(browser, check, [width, height] = PHONES[0]) {
+  const ctx = await browser.newContext({
+    viewport: { width, height },
+    serviceWorkers: 'block',
+    reducedMotion: 'reduce',
+  });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', (e) => check('page error: ' + e.message, false));
+  await page.goto(BASE);
+  await page.waitForSelector('#view .scr');
+  const tap = (action, value, root = '') =>
+    page
+      .locator(`${root} [data-a="${action}"]` + (value === undefined ? '' : `[data-v="${value}"]`))
+      .first()
+      .click();
+  const tab = async (name) => {
+    await tap('tab', name, 'nav');
+    if (name === 'learn') await page.waitForSelector('#mc');
+  };
+  const saved = () => page.evaluate(() => JSON.parse(localStorage['heft:state']));
+  const text = (selector) => page.innerText(selector);
+  return { ctx, page, tap, tab, saved, text };
+}
+
+const SUITES = {
+  /* every tab and the gym screen shows its controls without scrolling */
+  async fit(browser, check) {
+    for (const size of PHONES) {
+      const { ctx, page, tap, tab } = await open(browser, check, size);
+      const fits = async (name, selector = '#view') => {
+        const [content, room, wide, screen] = await page.evaluate((s) => {
+          const e = document.querySelector(s);
+          return [e.scrollHeight, e.clientHeight, document.documentElement.scrollWidth, innerWidth];
+        }, selector);
+        check(`${size.join('x')} ${name} fits (${content} in ${room})`, content <= room + 1 && wide <= screen);
+      };
+      await fits('today');
+      await tab('plan');
+      await tap('pt', 'A');
+      await fits('plan');
+      await tab('learn');
+      await fits('learn');
+      await tab('progress');
+      for (const section of ['s', 'b', 'e', 'h']) {
+        await tap('pg', section);
+        await fits('progress ' + section);
+      }
+      await tab('more');
+      await fits('settings');
+      await tab('today');
+      await tap('pick', 'A', '#view');
+      await tap('sel', 'p1', '#view');
+      await tap('start', undefined, '#view');
+      await page.waitForSelector('#run h2');
+      await fits('lift with partners', '#run');
+      await tap('log', undefined, '#run');
+      await fits('rest', '#run');
+      await tap('end', undefined, '#run');
+      await fits('finish', '#run');
+      await ctx.close();
+    }
+  },
+
+  /* an old saved log still loads, weights can be typed, a note comes back next time */
+  async gym(browser, check) {
+    const { ctx, page, tap, saved, text } = await open(browser, check);
+    /* rewrite the saved log as version 1 wrote it: the old default barbell day and no version number */
+    await page.evaluate(() => {
+      const now = JSON.parse(localStorage['heft:state']),
+        t = Date.now() - 5 * 864e5;
+      const old = {
+        unit: 'lb',
+        days: 3,
+        people: [{ id: 'me', name: 'You' }],
+        sel: ['me'],
+        cardio: [],
+        tests: [],
+        weight: [],
+        log: [
+          {
+            id: 'o1',
+            t,
+            end: t + 3e6,
+            plan: 'A',
+            name: 'Barbell day',
+            who: ['me'],
+            rpe: 5,
+            ex: [{ id: 'box_squat', n: 3, sets: { me: [{ w: 60, r: 8, e: 2 }] } }],
+          },
+        ],
+        plan: {
+          ...now.plan,
+          A: {
+            name: 'Barbell day',
+            who: 'Best with partners',
+            ex: [
+              ['box_squat', 3],
+              ['bench', 3],
+              ['bb_row', 3],
+              ['deadbug', 2],
+            ],
+          },
+        },
+      };
+      localStorage['heft:state'] = JSON.stringify(old);
+    });
+    await page.reload();
+    await page.waitForSelector('#view .scr');
+    let s = await saved();
+    check('old default day picks up the new lifts', s.v === 2 && s.plan.A.ex[0][0] === 'hex_squat');
+    check('old sessions are kept', s.log.length === 1 && s.plan.B && s.plan.C);
+
+    await tap('pick', 'A', '#view');
+    await tap('start', undefined, '#view');
+    await page.waitForSelector('#run h2');
+    check('first lift is the hex bar squat', (await text('#run h2')) === 'Hex bar squat');
+    await tap('type', 'w', '#run');
+    await page.fill('#fNum', '295');
+    await page.keyboard.press('Enter');
+    await tap('type', 'r', '#run');
+    await page.fill('#fNum', '8');
+    await tap('setNum');
+    check('typed weight shows', (await text('#run .big')).replace(/\s/g, '').startsWith('295'));
+    check('plates count a 55 lb hex bar', (await text('#run .field')).includes('Each side: 45 + 45 + 25 + 5'));
+    await tap('sheet', 'more', '#run');
+    await tap('note');
+    await page.fill('#fNote', 'Add 20 lb next week.');
+    await tap('setNote');
+    await tap('log', undefined, '#run');
+    check('logging a set starts the rest', (await page.locator('#run .field.blue').count()) === 1);
+    await tap('skip', undefined, '#run');
+    await tap('end', undefined, '#run');
+    await tap('done', undefined, '#run');
+
+    s = await saved();
+    const lift = s.log.at(-1).ex[0];
+    check(
+      'the set is saved',
+      lift.id === 'hex_squat' && Math.round(lift.sets.me[0].w * 2.2046226) === 295 && lift.sets.me[0].r === 8,
+    );
+    check('the note is saved', lift.note === 'Add 20 lb next week.');
+    await tap('pick', 'A', '#view');
+    await tap('start', undefined, '#view');
+    await page.waitForSelector('#run h2');
+    check('the note comes back next time', (await text('#run .field')).includes('Add 20 lb next week.'));
+    await ctx.close();
+  },
+
+  /* the atlas selects all fifteen muscles; the deck, the builder and the quiz work */
+  async learn(browser, check) {
+    const { ctx, page, tap, tab, text } = await open(browser, check);
+    await tab('learn');
+    await page.waitForTimeout(600);
+    const found = await page.evaluate(() => {
+      const canvas = document.getElementById('mc'),
+        box = canvas.getBoundingClientRect(),
+        names = new Set();
+      const name = () => document.querySelector('#mup b').textContent;
+      const tapAt = (x, y) => {
+        for (const type of ['pointerdown', 'pointerup'])
+          try {
+            canvas.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, bubbles: true }));
+          } catch (e) {}
+      };
+      for (let row = 0; row < 34; row++)
+        for (let col = 0; col < 50; col++) {
+          const x = box.left + ((col + 0.5) / 50) * box.width,
+            y = box.top + ((row + 0.5) / 34) * box.height;
+          for (const start of ['calves', 'quads']) {
+            document.querySelector(`[data-a=lmu][data-v=${start}]`).click();
+            const before = name();
+            tapAt(x, y);
+            if (name() !== before) names.add(name());
+          }
+        }
+      return names.size;
+    });
+    check(`all 15 muscles can be tapped on the atlas (found ${found})`, found === 15);
+
+    await tap('ldeck');
+    await page.waitForSelector('#page h1');
+    check('the deck opens on the first movement', /^1 of \d+$/.test((await text('#page .top b')).trim()));
+    await tap('lx');
+    await tap('lbuild');
+    await page.waitForSelector('#page .rowl');
+    check('the builder proposes a workout', (await page.locator('#page .rowl').count()) >= 3);
+    await tap('luse');
+    await page.waitForSelector('#view [data-a=start]');
+    check('a built workout is next up on Today', (await text('#view h1')).startsWith('My '));
+    await tab('learn');
+    await tap('lquiz');
+    for (let i = 0; i < 10; i++) {
+      await tap('lans', '0');
+      await tap('lgo');
+    }
+    check('the quiz reaches a score', / of 10$/.test((await text('#page h1')).trim()));
+    await ctx.close();
+  },
+
+  /* warm-up routines and the move browser */
+  async moves(browser, check) {
+    const { ctx, page, tap, tab, saved, text } = await open(browser, check);
+    await tab('learn');
+    await tap('mlib');
+    await page.waitForSelector('#page .rowl');
+    check('eight routines are listed', (await page.locator('#page .rowl').count()) === 8);
+    await tap('mtab', 'a');
+    await page.fill('#mq', 'cat');
+    check('search finds moves', (await page.locator('#mls .li').count()) > 0);
+    await page.locator('#mls .li').first().click();
+    await page.waitForSelector('#vc');
+    await page.click('#page [data-a=mlib]');
+    await tap('mtab', 'r');
+    await tap('mrun', 'desk');
+    await page.waitForSelector('#mt');
+    await tap('mpause');
+    const before = await text('#mt');
+    await page.waitForTimeout(1200);
+    check('pause holds the clock', before === (await text('#mt')));
+    for (let i = 0; i < 7; i++) await tap('mnext');
+    check('the routine finishes', (await text('#page h1')).trim() === 'Done');
+    check('the routine is logged', (await saved()).cardio.at(-1).type === 'Mobility');
+    await ctx.close();
+  },
+
+  /* the camera coach's rep counting and cues, fed with the demonstration movements instead of a camera */
+  async coach(browser, check) {
+    const { ctx, page } = await open(browser, check);
+    const out = await page.evaluate(async () => {
+      const { Judge, WATCH } = await import('/js/coach.js'),
+        { solve, POSES } = await import('/js/figure.js');
+      const ease = (x) => x * x * (3 - 2 * x);
+      const run = (id, change = (j) => j, down = 1900, up = 1050) => {
+        const judge = new Judge(id),
+          cues = [],
+          pose = POSES[id],
+          go = pose.up ? up : down,
+          back = pose.up ? down : up;
+        let t = 0;
+        for (let rep = 0; rep < 5; rep++)
+          for (let q = 0; q < go + back + 900; q += 40, t += 40) {
+            const s =
+                q < 450 ? 0 : q < 450 + go ? ease((q - 450) / go) : q < 900 + go ? 1 : 1 - ease((q - 900 - go) / back),
+              all = solve(id, s),
+              j = {};
+            for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an'])
+              j[k] = all[k + 'R'].clone().add({ x: Math.sin(t * 37) * 0.008, y: Math.cos(t * 51) * 0.008, z: 0 });
+            const r = judge.feed(change(j, rep, s), t / 1000);
+            if (r?.cue) cues.push(r.cue[0]);
+          }
+        return { reps: judge.reps.length, held: judge.held, cues };
+      };
+      const clean = Object.keys(WATCH)
+        .filter((id) => !WATCH[id].hold)
+        .map((id) => [id, run(id)]);
+      return {
+        clean,
+        fast: run('box_squat', undefined, 600, 700),
+        heave: run('bb_row', (j, r, s) => {
+          j.sh.y += s * 0.14;
+          j.sh.x -= s * 0.15;
+          j.el.y += s * 0.14;
+          j.wr.y += s * 0.14;
+          return j;
+        }),
+        knees: run('rdl', (j, r, s) => {
+          j.kn.x += s * 0.18;
+          return j;
+        }),
+        plank: run('plank'),
+        sag: run('plank', (j, rep) => {
+          if (rep === 2) j.hip.y -= 0.2;
+          return j;
+        }),
+      };
+    });
+    for (const [id, r] of out.clean)
+      check(
+        `${id}: five clean reps, no cue (${r.reps} reps, ${r.cues.length} cues)`,
+        r.reps === 5 && r.cues.length === 0,
+      );
+    check('a fast squat is told to slow down', out.fast.cues.includes('Slow the way down'));
+    check(
+      'a heaved row is caught',
+      out.heave.cues.some((c) => c.startsWith('Hold the hinge')),
+    );
+    check(
+      'bent knees in a hinge are caught',
+      out.knees.cues.some((c) => c.startsWith('Less knee bend')),
+    );
+    check('a plank is timed', out.plank.held > 15 && out.sag.cues.includes('Hips back in line'));
+    await ctx.close();
+  },
+
+  /* every lift has a demonstration, and every recorded move fits inside its data file */
+  async data(browser, check) {
+    const { ctx, page } = await open(browser, check);
+    const out = await page.evaluate(async () => {
+      const { L } = await import('/js/lifts.js'),
+        { solve, POSES, MUSCLES } = await import('/js/figure.js');
+      const bad = [];
+      for (const id in L) {
+        if (!POSES[id]) {
+          bad.push(id + ' has no pose');
+          continue;
+        }
+        for (const s of [0, 0.5, 1])
+          for (const p of Object.values(solve(id, s)))
+            if (![p.x, p.y, p.z].every(Number.isFinite)) bad.push(id + ' has a broken joint');
+        for (const m of [...L[id].m, ...L[id].h])
+          if (!MUSCLES.includes(m)) bad.push(id + ' names an unknown muscle ' + m);
+        for (const k of ['e', 'd']) if (L[id][k] && !L[L[id][k]]) bad.push(id + ' points to a missing lift');
+      }
+      const d = await (await fetch('/moves/moves.json')).json(),
+        sizes = {};
+      for (const m of d.moves) {
+        sizes[m.c] ??= (await (await fetch(`/moves/${m.c}.bin`)).arrayBuffer()).byteLength;
+        const moving = d.bones.filter((_, i) => (m.m >> i) & 1).length;
+        if (m.o + 2 * (60 + m.f * 3 + m.f * moving * 4) > sizes[m.c]) bad.push(m.id + ' runs past its file');
+      }
+      return { bad: [...new Set(bad)], lifts: Object.keys(L).length, moves: d.moves.length };
+    });
+    check('lift and move data is consistent: ' + out.bad.slice(0, 5).join('; '), out.bad.length === 0);
+    check(`there are lifts and moves to show (${out.lifts}, ${out.moves})`, out.lifts > 30 && out.moves > 300);
+    await ctx.close();
+  },
+
+  /* installed: every file the app needs is cached, and it opens with no connection */
+  async offline(browser, check) {
+    const ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(20000);
+    page.on('pageerror', (e) => check('page error: ' + e.message, false));
+    await page.goto(BASE);
+    await page.waitForSelector('#view .scr');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    const cached = await page.evaluate(async () => {
+      for (let i = 0; i < 100; i++) {
+        const name = (await caches.keys()).find((k) => k.startsWith('heft-shell-'));
+        const n = name ? (await (await caches.open(name)).keys()).length : 0;
+        if (n > 20) return n;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return 0;
+    });
+    check(`the app files are cached (${cached})`, cached > 20);
+    await ctx.setOffline(true);
+    await page.reload();
+    await page.waitForSelector('#view .scr');
+    await page.locator('nav [data-a="tab"][data-v="learn"]').click();
+    await page.waitForSelector('#mc');
+    await page.locator('[data-a="mlib"]').first().click();
+    await page.waitForSelector('#page .rowl');
+    check('Learn and the warm-ups open offline', (await page.locator('#page .rowl').count()) === 8);
+    await ctx.close();
+  },
+};
+
+(async () => {
+  const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SUITES);
+  const server = await serve();
+  BASE = `http://localhost:${server.address().port}/`;
+  const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+  const results = await Promise.all(
+    wanted.map(async (name) => {
+      const check = checker(name);
+      try {
+        await SUITES[name](browser, check);
+      } catch (e) {
+        check('stopped early: ' + e.message.split('\n')[0], false);
+      }
+      return check;
+    }),
+  );
+  await browser.close();
+  server.close();
+  for (const r of results)
+    console.log(r.failed.length ? `FAIL ${r.suite}\n  ${r.failed.join('\n  ')}` : `ok   ${r.suite}`);
+  process.exit(results.some((r) => r.failed.length) ? 1 : 0);
+})();

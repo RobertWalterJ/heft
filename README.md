@@ -1,20 +1,73 @@
 # Heft
 
-A strength training notebook, planner and gym partner that installs on a phone and works offline. It is built around training for rowing.
+A strength training notebook, planner and gym partner, built around training for rowing. It installs on a phone like an app and works offline.
+
+**Use it:** https://robertwalterj.github.io/heft/ (open in Chrome on Android, then tap Install).
+
+| Today | In the gym | Learn |
+|---|---|---|
+| ![Today screen](docs/img/today.png) | ![Logging a set](docs/img/gym.png) | ![Muscle atlas](docs/img/learn.png) |
+
+## What it does
 
 - **Today:** the next session, the weights to use and one Start button.
 - **In the gym:** one lift per screen, the plates to load, last time's result, quick logging and a rest timer. Partners take turns on one phone.
-- **Show me how:** an anatomical figure demonstrates every movement, with the working muscles inked in. Drag to turn it.
-- **Muscle atlas:** front and back views of the same figure. Tap a muscle to see what works it.
-- **Learn:** a body map, 35 movements to flip through, a workout builder that explains its choices, short lessons and a quiz.
+- **Plan:** two or three sessions a week that you can edit, plus a lighter week when you need one.
+- **Learn:** a front-and-back muscle atlas, 42 movements to flip through, a workout builder that explains its choices, short lessons and a quiz.
 - **Warm-ups and mobility:** eight guided routines and 361 animated moves for warming up, stretching, balance and yoga.
-- **Camera coach:** counts reps and gives short cues on nine lifts. Tracking runs on the phone and no video is stored or sent.
-- **Progress:** estimated one-rep max, weekly hard sets, body weight trend and erg tests.
+- **Camera coach:** counts reps and gives short cues on twelve lifts. Tracking runs on the phone and no video is stored or sent.
+- **Progress:** estimated one-rep max, weekly hard sets, body weight trend, erg tests and history.
 
-## Run locally
+Your log is stored only in the browser on your device. Settings has a backup you can copy.
 
-`python -m http.server 8000`, then open http://localhost:8000. There is no build step. The camera needs localhost or https.
+## How the repository is laid out
 
-## Libraries
+| Path | What is in it |
+|---|---|
+| `index.html` | The page: markup only |
+| `css/app.css` | All styles |
+| `js/app.js` | State, training rules, screens and actions |
+| `js/lifts.js` | The lift library and the default plan |
+| `js/figure.js` | The anatomical figure, its poses and the gym equipment |
+| `js/learn.js` | The Learn tab |
+| `js/moves.js` | Warm-up and mobility routines |
+| `js/coach.js` | The camera coach |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and install details |
+| `moves/` | The 361 recorded moves (data) |
+| `vendor/` | Third-party libraries, each with its licence |
+| `tools/` | The script that builds `moves/` |
+| `tests/` | Browser tests |
+| `docs/` | Design principles and screenshots |
+| `_obsolete/` | Superseded files, kept for reference and not loaded |
 
-The warm-up and mobility moves in `moves/` come from the [Desk Break](https://github.com/shlomorsh/desk-break) animation library by Shlomy Reshef (MIT, rebuilt with `tools/build_moves.py`). Self-hosted in `vendor/`: three.js 0.170.0 (MIT) and MediaPipe Tasks Vision 0.10.21 with the Pose Landmarker Lite model (Apache 2.0).
+There is no build step. The files in this repository are the app.
+
+## Run it on your computer
+
+```
+python -m http.server 8000
+```
+
+Then open http://localhost:8000. On localhost the app loads sample training so the screens are not empty. The camera coach needs localhost or https.
+
+## Test it
+
+```
+npm install --no-save playwright && npx playwright install chromium
+node tests/run.js
+```
+
+The tests drive the app in a phone-sized browser. They check that every screen fits without scrolling, that logging and saving work, that the atlas selects all fifteen muscles, and that the camera coach counts reps correctly on simulated movement.
+
+## What to know before relying on it
+
+- The muscle shapes and exercise cues are simplified and have not been reviewed by a trainer, physiotherapist or anatomist.
+- The camera coach has been tested on simulated movement and one animated clip, not yet on people.
+- Lessons link to the research they draw on. They were written from summaries of that research.
+- This is a training aid. It is not medical advice.
+
+## Credits and licences
+
+Third-party work is listed in [CREDITS.md](CREDITS.md), with each licence. The design principles are in [docs/DESIGN.md](docs/DESIGN.md).
+
+A licence for Heft's own code has not been chosen yet.

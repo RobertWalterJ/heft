@@ -4,16 +4,21 @@ Strength log, planner and gym partner. Static files, no build step.
 
 ## Files
 
-- `index.html`: the app. `L` is the lift library, `PLAN` the sessions, `target()` the progression rules.
-- `figure.js`: the figure, an anatomical illustration drawn in 3D. A smooth off-white body with a dark contour carries fifteen muscle regions painted on its surface (`FRONT`, `BACK`, `LIMB`). Ink shows effort: black works hardest, hatched grey helps, off-white rests, red marks a fault. Never use yellow or blue on the figure. `new Figure(canvas,{flat:true})` is the atlas: the same figure flattened into front and back views, used to choose muscles. The rig has the Desk Break mannequin's bone names and lengths so the recorded moves play on it. `pose()` turns joint positions into bone rotations; each entry in `POSES` gives the two ends of a rep and inverse kinematics does the rest. Equipment, including the rowing machine, is built in `lift()`. The muscle shapes are simplified and have not been reviewed against anatomy references.
-- `learn.js`: the Learn tab (body map, flip-through deck, workout builder, lessons, quiz). Lift facts (`m` main muscles, `h` helpers, `w` why, `x` mistake, `e`/`d` easier and harder) live in `L`. Claims in lessons carry a source in `SRC`; keep it that way.
-- `moves.js`: warm-up, mobility, stretch, balance and yoga routines and browser. The 361 moves in `moves/` are converted from the Desk Break animation library (MIT) by `tools/build_moves.py`; their names and instructions are that library's own English text. `Figure.clip()` plays them.
-- `coach.js`: camera coach. `Judge` turns joint positions into reps and cues and can be tested without a camera by feeding it `solve()` output. `WATCH` lists the lifts it knows; keep it in step with `COACHED` in `index.html`.
-- `sw.js`: bump `VERSION` whenever a shell file changes.
+- `index.html`: markup only. `css/app.css`: all styles.
+- `js/app.js`: state, training rules (`target()` is the progression), screens and actions. Saved data lives under `heft:state`.
+- `js/lifts.js`: the lift library `L` and the default plan. Every lift needs a matching entry in `POSES` in `js/figure.js`.
+- `js/figure.js`: the figure, an anatomical illustration drawn in 3D. A smooth off-white body with a dark contour carries fifteen muscle regions painted on its surface (`FRONT`, `BACK`, `LIMB`). Ink shows effort: black works hardest, hatched grey helps, off-white rests, red marks a fault. Never use yellow or blue on the figure. `new Figure(canvas, { flat: true })` is the atlas: the same figure flattened into front and back views. The rig has the Desk Break mannequin's bone names and lengths so the recorded moves play on it. `pose()` turns joint positions into bone rotations; each entry in `POSES` gives the two ends of a rep and inverse kinematics does the rest. Equipment is built in `lift()`. The muscle shapes are simplified and have not been reviewed against anatomy references.
+- `js/learn.js`: the Learn tab (atlas, movement deck, workout builder, lessons, quiz). Claims in lessons carry a source in `SRC`; keep it that way.
+- `js/moves.js`: warm-up and mobility routines and browser. The 361 moves in `moves/` are converted from the Desk Break animation library by `tools/build_moves.py`; their names and instructions are that library's own English text.
+- `js/coach.js`: camera coach. `Judge` turns joint positions into reps and cues and is tested without a camera. `WATCH` lists the lifts it knows; keep it in step with `COACHED` in `js/app.js`.
+- `sw.js`: offline cache. Bump `VERSION` whenever a shell file changes, and keep `FILES` in step with the files above.
+- `tests/run.js`: browser tests. Run `node tests/run.js` before every release; it includes the one-screen fit check.
+- `docs/DESIGN.md`: the design principles. `CREDITS.md`: third-party work and licences.
+- Code is formatted with Prettier (`prettier --write "js/*.js" sw.js css/app.css "tests/*.js"`).
 
 ## Rules
 
-- Robert lifts heavier than a beginner and writes loads as plates a side, so weights and reps can be typed (tap the number) and the plate picture matters. `L[id].bar` sets a bar weight other than 45 lb (the hex bar is 55).
+- Loads are often written as plates a side, so weights and reps can be typed (tap the number) and the plate picture matters. `L[id].bar` sets a bar weight other than 45 lb (the hex bar is 55).
 - The first thing on screen is what the lifter needs now. Yellow means lift, blue means rest.
 - One screen, no scrolling: every tab and the in-gym screen must show all their controls and key info without scrolling at 360 x 740 and up. Split content into sections (segmented tabs, sheets, full-screen pages) instead of stacking it. Only long lists and reading text may scroll, with their controls pinned. Check with a fit test (scrollHeight within clientHeight) before releasing.
 - Screen and state changes go through `vt()` (a short cross-fade); taps that only change a number redraw directly.

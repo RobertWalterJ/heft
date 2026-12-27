@@ -1,0 +1,40 @@
+# Design principles
+
+## What Heft is for
+
+One person, one hand, mid-workout, with tired hands. The screen should answer "what do I do now?" before anything else.
+
+## How the interface works
+
+- **One screen, no scrolling.** Every tab shows all its controls and key information at once, down to a 360 x 740 phone. Only long lists and reading text scroll, and their controls stay pinned.
+- **The thing you need now comes first:** today's session and one Start button, then one lift per screen with its weight, reps and a Log button.
+- **Colour carries state.** A yellow screen means lift. A blue screen means rest. Red is for faults and cautions.
+- **Graphics do real work:** the plates to load on each side of the bar, a row of squares for the week, simple line charts.
+- **Movement is quiet.** Screens cross-fade, pages and sheets slide up, and number taps are instant.
+
+## Aesthetic north star
+
+Athletic minimal: a bold printed training poster that happens to be interactive.
+
+- Flat fields of saturated colour that run edge to edge. Yellow `#FFD21F` leads, with blue `#1F4FE0`, red `#E0262B`, near-black `#0A0A0A` and white.
+- Archivo type, condensed and very heavy for headlines and numbers. Numbers are the largest thing on screen.
+- No gradients, glassy effects, decorative lines, icons or emoji.
+- Plain words a lifter or rower would use, in sentence case.
+
+## The figure
+
+The figure is an anatomical illustration brought into three dimensions: the plate from a physical education textbook, printed like a poster.
+
+- A smooth, matte, off-white body (`#F4F1E8`) with a featureless head, simple hands and feet, and a deliberate dark contour.
+- Fifteen muscle groups are drawn on its surface as outlined shapes, recognisable by shape and place.
+- **Ink density shows effort.** Solid black works hardest. Diagonal hatching helps. Off-white rests.
+- Red marks a fault from the camera coach. Yellow and blue never appear on the figure, because they already mean lift and rest.
+- There are no percentages and no intensity gradients. The app has no measured activation data, so it does not pretend to.
+- **Two views of one figure.** The moving 3D figure demonstrates lifts, plays recorded moves and mirrors the camera. The atlas is the same figure flattened into front and back, so every muscle can be seen and tapped without turning anything.
+- Small muscles accept a near miss, and a row of named buttons selects the same muscles.
+
+## Words
+
+- Short, plain and direct. Say what the lifter should do.
+- Name things the way rowers and lifters do: the catch, the drive, a set, a rep, reps left.
+- One caution in one place, not warnings scattered through the screens.
