@@ -13,6 +13,7 @@ Strength log, planner and gym partner. Static files, no build step.
 
 ## Rules
 
+- Robert lifts heavier than a beginner and writes loads as plates a side, so weights and reps can be typed (tap the number) and the plate picture matters. `L[id].bar` sets a bar weight other than 45 lb (the hex bar is 55).
 - The first thing on screen is what the lifter needs now. Yellow means lift, blue means rest.
 - Weights are stored in kilograms and shown in the chosen unit.
 - The camera coach only says what one camera can judge. It cannot see a rounded back, so never claim it. No video is saved or sent.

@@ -43,10 +43,17 @@ pushdown:{a:{w:[.28,1.17]},b:{w:[.15,.89]},all:{h:[-.03,.92],t:6,hz:.08,e:[-.6,-
 lat_raise:{a:{ra:12},b:{ra:86},all:{h:[0,.92],t:3,e:[-.4,0,.3]},prop:'dbs',up:1,mus:[],az:60},
 db_incline:{a:{w:[-.2,1],hz:.36},b:{w:[-.13,1.37],hz:.19},all:{h:[0,.52],t:-45,f:[.45,.08],e:[.2,-1,.8],fz:.2},prop:'dbz',up:1,box:[[.05,.41,0,.38,.09,.34],[-.3,.68,0,.09,.78,.32,45]],mus:[],az:35},
 bird_dog:{a:{fL:[-.42,.07],wR:[.5,.04]},b:{fL:[-.84,.5],wR:[1.03,.56]},all:{h:[0,.51],t:88,fR:[-.42,.07],wL:[.5,.04],k:[1,-1],ft:[-1,-.1],e:[-1,-.2],hz:.17,fz:.1,head:75},mus:[],az:20},
+hex_squat:{a:{h:[-.3,.53],t:50,w:[.06,.33]},b:{h:[0,.92],t:1,w:[.03,.9]},all:{hz:.33,fz:.14},prop:'hex',up:1,mus:[],az:35},
+squat:{a:{h:[0,.92],t:6},b:{h:[-.3,.5],t:42},all:{grip:'back',hz:.38,e:[-.5,-1],fz:.18},prop:'bar',mus:[],az:40},
+good_morning:{a:{h:[0,.92],t:4},b:{h:[-.27,.82],t:64},all:{grip:'back',hz:.38,e:[-.5,-1],fz:.14},prop:'bar',mus:[],az:25},
+pullup:{a:{h:[0,1.12],t:0,f:[0,.29]},b:{h:[-.06,1.6],t:-10,f:[.02,.78]},all:{w:[.05,2.2],hz:.3,e:[.2,-1,.9],ft:[.3,-1],fz:.1},prop:'pbar',up:1,box:[[.05,1.1,-.8,.07,2.2,.07],[.05,1.1,.8,.07,2.2,.07]],mus:[],az:40},
+rev_lunge:{a:{h:[0,.92],t:2,fL:[0,.08]},b:{h:[-.14,.57],t:12,fL:[-.62,.14]},all:{fR:[.02,.08],grip:'hang',arc:.06},prop:'dbs',mus:[],az:25},
+tib_raise:{a:{ft:[1,0]},b:{ft:[1,.6]},all:{h:[-.12,.86],t:-8,f:[.16,.08],grip:'hang',fz:.11},up:1,box:[[-.34,1,0,.06,2,1.1]],mus:[],az:40},
+nordic:{a:{h:[-.06,.49],t:0,w:[.14,.62]},b:{h:[.27,.34],t:52,w:[.72,.16]},all:{f:[-.47,.1],ft:[-1,-.25],k:[.6,-1],hz:.2,e:[-.3,-1],fz:.1,head:35},box:[[-.5,.2,0,.12,.06,.5]],mus:[],az:25},
 erg:{a:{h:[.18,.47],t:28,rd:.535},b:{h:[-.2,.47],t:-16,rd:.3},all:{f:[.62,.38],ft:[.45,.9],k:[0,1],hz:.16,e:[-1,-.25,.35],grip:'row',fz:.1},seq:{h:[0,.55],t:[.4,.8],rd:[.68,1]},prop:'erg',up:1,row:1,mus:[],az:18},
 stand:{a:{},b:{},all:{h:[0,.92],t:0,w:[.03,.9],hz:.34,fz:.16},hold:1,mus:[],az:25}};
 /* muscles: which limb or torso spot they sit on. Limb: from, to, how far along, front (1) or back (-1), size. Torso: up, forward, side, size. */
-const MU={quads:{l:['leg','knee',.45,1,.014,.16,.048,.056]},hams:{l:['leg','knee',.5,-1,.014,.15,.046,.054]},calves:{l:['knee','foot',.3,-1,.012,.1,.034,.041]},glutes:{t:[.03,-.045,.055,.045,.065,.06]},
+const MU={quads:{l:['leg','knee',.45,1,.014,.16,.048,.056]},hams:{l:['leg','knee',.5,-1,.014,.15,.046,.054]},calves:{l:['knee','foot',.3,-1,.012,.1,.034,.041]},tibs:{l:['knee','foot',.33,1,.01,.11,.03,.036]},glutes:{t:[.03,-.045,.055,.045,.065,.06]},
 chest:{t:[.43,.05,.075,.066,.065,.085]},upb:{t:[.45,-.05,.075,.066,.07,.09]},lats:{t:[.31,-.04,.09,.054,.09,.06]},low:{t:[.25,-.03,.028,.04,.08,.034]},abs:{t:[.25,.03,.028,.04,.08,.034]},obl:{t:[.23,0,.055,.05,.07,.036]},
 sho:{l:['arm','elbow',.02,0,0,.06,.058,.058]},bi:{l:['arm','elbow',.5,1,.01,.09,.031,.037]},tri:{l:['arm','elbow',.5,-1,.01,.1,.031,.037]},fore:{l:['elbow','hand',.35,0,0,.085,.033,.033]}};
 export const MUSCLES=Object.keys(MU);
@@ -124,6 +131,10 @@ export class Figure{
       bx(.05,.02,.03,1.39,.59,.07,M.plate,45);this.rod(rod(.012),v(1.1,.64),v(.99,1));bx(.03,.14,.18,.975,1.04,0,M.dark,20);bx(.006,.1,.14,.957,1.035,0,M.alu,20);
       const h=cyl(.016,.46,M.dark),c=rod(.004),seat=add(new T.SphereGeometry(1,24,16),M.dark),car=bx(.2,.03,.13,0,.355,0,M.steel);seat.scale.set(.15,.035,.16);c.material=M.alu;
       this.up=j=>{const m=mean(j);h.position.copy(m);this.rod(c,m,v(1.12,.69));seat.position.set(j.pel.x-.02,.385,0);car.position.x=j.pel.x-.02}}
+    if(k==='hex'){const g=new T.Group;this.p.add(g);const m=(a,b,r,mt)=>{const x=new T.Mesh(new T.CylinderGeometry(r,r,1,12),mt);x.castShadow=true;g.add(x);this.rod(x,a,b)},H=[[0,-.45],[.28,-.24],[.28,.24],[0,.45],[-.28,.24],[-.28,-.24]].map(p=>v(p[0],0,p[1]));
+      H.forEach((p,i)=>m(p,H[(i+1)%6],.014,M.kit));for(const z of[-.31,.31])m(v(-.22,0,z),v(.22,0,z),.016,M.dark);for(const s of[-1,1]){m(v(0,0,s*.45),v(0,0,s*.88),.022,M.kit);const pl=new T.Mesh(new T.CylinderGeometry(.225,.225,.05,28),M.plate);pl.rotation.x=Math.PI/2;pl.position.z=s*.62;pl.castShadow=true;g.add(pl)}
+      this.up=j=>g.position.copy(mean(j))}
+    if(k==='pbar')cyl(.018,1.66,M.kit).position.set(.05,2.2,0);
     if(k==='goblet'){const x=db();x.rotation.x=Math.PI/2;this.up=j=>x.position.copy(mean(j))}
     if(k==='cable'||k==='rope'){const c=rod(),r=k==='rope'?[rod(.012),rod(.012)]:[],h=k==='cable'?bar(.2):null,a=v(...P.anchor);this.up=j=>{const m=mean(j);if(h){h.position.copy(m);this.rod(c,m,a)}else{const n=m.clone().add(v(.12,0));this.rod(c,n,a);this.rod(r[0],n,hand(j,'R'));this.rod(r[1],n,hand(j,'L'))}}}
     if(k==='roller'){const x=cyl(.05,.42,M.kit);this.up=j=>{x.position.copy(j.anR).add(j.anL).multiplyScalar(.5);const d=j.anR.clone().sub(j.knR).normalize();x.position.addScaledVector(v(d.y,-d.x),.09)}}

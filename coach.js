@@ -8,7 +8,8 @@ const squat={sig:'knee',lo:120,hi:152,first:'hi',body:['sh','hip','kn','an'],see
   r=>r.max.lean>58&&['Chest up a little more',['chest','abs']],r=>r.away<.9&&['Slow the way down',['thigh']],(r,p)=>p.length>1&&r.min.knee>Math.min(p[0].min.knee,p[1].min.knee)+14&&['That one was shallower than your first two',['thigh']]]};
 const hinge={sig:'hip',lo:118,hi:155,first:'hi',body:['sh','hip','kn','an'],see:'Watching hips, knees and lowering speed. It cannot judge a rounded back.',rules:[
   r=>r.min.knee<118&&['Less knee bend. Send the hips back',['shank','thigh']],r=>r.max.hip<153&&['Finish standing tall',['pelvis']],r=>r.away<.9&&['Slow the way down',['thigh']]]};
-export const WATCH={box_squat:squat,goblet:squat,rdl:hinge,db_rdl:hinge,
+export const WATCH={box_squat:squat,goblet:squat,squat,good_morning:hinge,
+hex_squat:{sig:'knee',lo:120,hi:152,first:'lo',body:['sh','hip','kn','an'],see:'Watching the finish and your chest.',rules:[r=>r.max.lean>64&&['Chest up a little more',['chest','abs']],r=>r.max.knee<155&&['Finish standing tall',['pelvis']]]},rdl:hinge,db_rdl:hinge,
 deadlift:{...hinge,first:'lo',see:'Watching the finish and your speed. It cannot judge a rounded back.',rules:[r=>r.max.hip<153&&['Finish standing tall',['pelvis']]]},
 bb_row:{sig:'elbow',lo:105,hi:135,first:'hi',body:['sh','el','wr','hip'],see:'Watching the pull and how still your body stays.',rules:[r=>r.max.lean-r.min.lean>17&&['Hold the hinge. Let the arms do it',['chest','abs']],r=>r.back<.7&&['Lower it slower',['uarm']]]},
 db_press:{sig:'elbow',lo:105,hi:140,first:'lo',body:['sh','el','wr','hip'],see:'Watching the lockout and how far you lean back.',rules:[r=>r.max.lean>24&&['Ribs down, less lean back',['chest','abs']],r=>r.back<.7&&['Lower it slower',['uarm']]]},
