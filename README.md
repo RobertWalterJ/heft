@@ -4,7 +4,8 @@ A strength training notebook, planner and gym partner that installs on a phone a
 
 - **Today:** the next session, the weights to use and one Start button.
 - **In the gym:** one lift per screen, the plates to load, last time's result, quick logging and a rest timer. Partners take turns on one phone.
-- **Show me how:** a 3D figure demonstrates every movement. Drag to turn it.
+- **Show me how:** an anatomical figure demonstrates every movement, with the working muscles inked in. Drag to turn it.
+- **Muscle atlas:** front and back views of the same figure. Tap a muscle to see what works it.
 - **Learn:** a body map, 35 movements to flip through, a workout builder that explains its choices, short lessons and a quiz.
 - **Warm-ups and mobility:** eight guided routines and 361 animated moves for warming up, stretching, balance and yoga.
 - **Camera coach:** counts reps and gives short cues on nine lifts. Tracking runs on the phone and no video is stored or sent.
@@ -16,4 +17,4 @@ A strength training notebook, planner and gym partner that installs on a phone a
 
 ## Libraries
 
-Self-hosted in `vendor/`: the wooden mannequin from [Desk Break](https://github.com/shlomorsh/desk-break) by Shlomy Reshef (MIT), whose animation library also supplies `moves/` (rebuilt with `tools/build_moves.py`), three.js 0.170.0 with its GLTFLoader (MIT) and MediaPipe Tasks Vision 0.10.21 with the Pose Landmarker Lite model (Apache 2.0).
+The warm-up and mobility moves in `moves/` come from the [Desk Break](https://github.com/shlomorsh/desk-break) animation library by Shlomy Reshef (MIT, rebuilt with `tools/build_moves.py`). Self-hosted in `vendor/`: three.js 0.170.0 (MIT) and MediaPipe Tasks Vision 0.10.21 with the Pose Landmarker Lite model (Apache 2.0).
