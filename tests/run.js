@@ -242,6 +242,14 @@ const SUITES = {
     await tap('lbuild');
     await page.waitForSelector('#page .rowl');
     check('the builder proposes a workout', (await page.locator('#page .rowl').count()) >= 3);
+    await page.locator('#page .rowl [data-a=how]').first().click();
+    await page.waitForSelector('#dc');
+    await page.waitForTimeout(1200);
+    check(
+      'a lift demonstration draws when opened from the builder',
+      (await page.locator('#dc').screenshot()).length > 6000,
+    );
+    await page.locator('#sheet [data-a=close]').click();
     await tap('luse');
     await page.waitForSelector('#view [data-a=start]');
     check('a built workout is next up on Today', (await text('#view h1')).startsWith('My '));
@@ -380,6 +388,72 @@ const SUITES = {
     });
     check('lift and move data is consistent: ' + out.bad.slice(0, 5).join('; '), out.bad.length === 0);
     check(`there are lifts and moves to show (${out.lifts}, ${out.moves})`, out.lifts > 30 && out.moves > 300);
+    await ctx.close();
+  },
+
+  /* odd input and edge cases found in code review */
+  async edges(browser, check) {
+    const { ctx, page, tap, tab, saved, text } = await open(browser, check);
+    const backup = await page.evaluate(() => {
+      const s = JSON.parse(localStorage['heft:state']);
+      s.plan.A.ex.unshift(['front_squat', 3]);
+      s.tests.push({ id: 'x1', t: 1, kind: '<img id=planted src=x>', m: 2000, sec: 500 });
+      s.unit = '<b>';
+      return JSON.stringify(s);
+    });
+    await tab('more');
+    await tap('sheet', 'restore');
+    await page.fill('#fJson', backup);
+    await tap('restore');
+    await page.waitForSelector('#toast:not([hidden])');
+    let s = await saved();
+    check(
+      'a restored backup drops lifts this version does not have',
+      !s.plan.A.ex.some((e) => e[0] === 'front_squat') && s.plan.A.ex.length > 0,
+    );
+    check(
+      'a restored backup keeps only allowed choices',
+      s.unit === 'lb' && s.tests.every((t) => ['2k', '30 min', '6k', '5k', '500 m'].includes(t.kind)),
+    );
+    await tab('progress');
+    await tap('pg', 'e');
+    check('nothing in a backup is treated as markup', (await page.locator('#planted').count()) === 0);
+    await page.reload();
+    await page.waitForSelector('#view .scr');
+    check('the app opens again after a restore', (await page.locator('#view [data-a=start]').count()) === 1);
+
+    await tap('sheet', 'weigh', '#view');
+    await page.fill('#fDate', '');
+    await page.fill('#fW', '185');
+    await tap('addW');
+    check('an empty date means today', Math.abs((await saved()).weight.at(-1).t - Date.now()) < 60000);
+
+    await tap('pick', 'A', '#view');
+    await tap('sel', 'p1', '#view');
+    await tap('start', undefined, '#view');
+    await page.waitForSelector('#run h2');
+    await tap('sheet', 'more', '#run');
+    await tap('note');
+    await page.fill('#fNote', 'use straps');
+    await tap('setNote');
+    check('a note shows on the lift', (await text('#run .field')).includes('use straps'));
+    await tap('sheet', 'more', '#run');
+    await tap('note');
+    check('the note sheet opens with that note', (await page.inputValue('#fNote')) === 'use straps');
+    await page.fill('#fNote', '');
+    await tap('setNote');
+    check('an emptied note goes away', !(await text('#run .field')).includes('use straps'));
+
+    await tap('log', undefined, '#run');
+    await tap('swap', undefined, '#run');
+    await page.locator('#sheet [data-a=doSwap]').first().click();
+    check(
+      'swapping part-way closes the old lift for a partner too',
+      await page
+        .locator('#run .steps button')
+        .first()
+        .evaluate((b) => b.classList.contains('d')),
+    );
     await ctx.close();
   },
 

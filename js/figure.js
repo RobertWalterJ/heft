@@ -1409,7 +1409,11 @@ export class Figure {
     this.P = P;
     this.id = id;
     this.az = P.az * D;
-    if (mu?.m && !mu.all && mu.m.every((x) => ['hams', 'glutes', 'low', 'lats', 'upb', 'tri', 'calves'].includes(x)))
+    if (
+      mu?.m?.length &&
+      !mu.all &&
+      mu.m.every((x) => ['hams', 'glutes', 'low', 'lats', 'upb', 'tri', 'calves'].includes(x))
+    )
       this.az *= -1;
     this.show(mu?.m, mu?.h);
     const add = (geo, mat) => {
@@ -1713,7 +1717,8 @@ export class Figure {
     const pg = document.getElementById('page'),
       f = () => {
         if (!this.c.isConnected || this.off) return this.stop();
-        if (pg && !pg.hidden && !pg.contains(this.c)) return (this.raf = requestAnimationFrame(f));
+        if (pg && !pg.hidden && !pg.contains(this.c) && !this.c.closest('dialog[open],#coach,#run'))
+          return (this.raf = requestAnimationFrame(f));
         if (this.speed !== 0) {
           const t = (performance.now() - t0) * (this.speed || 1);
           if (this.cl) this.frame(t);

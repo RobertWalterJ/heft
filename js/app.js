@@ -34,7 +34,13 @@ const save = () => {
   mem = JSON.stringify(S);
   try {
     localStorage.setItem(KEY, mem);
-  } catch (e) {}
+  } catch (e) {
+    /* say so once: a full or blocked store would otherwise lose the session silently */
+    if (!save.warned) {
+      save.warned = true;
+      setTimeout(() => toast('This phone would not save your log. Copy a backup from Settings now.'));
+    }
+  }
 };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 /* ---------- units */
@@ -55,7 +61,9 @@ const iso = (t) => {
 };
 const fromIso = (v) => {
   const n = new Date();
-  return v === iso(n) ? +n : +new Date(v + 'T12:00');
+  const t = +new Date(v + 'T12:00');
+  /* an empty or broken date means now */
+  return !v || !Number.isFinite(t) || v === iso(n) ? +n : t;
 };
 const mid = (t) => {
     const d = new Date(t);
@@ -223,12 +231,158 @@ function sample() {
     { id: 'c3', t: noon - 8 * DAY, type: 'Run', min: 28, km: 4.1, rpe: 6, hr: 148 },
   );
 }
+/* Make a saved or pasted log safe to use: known lifts only, real dates and numbers, fixed choices.
+   Free text is kept as typed, because every screen escapes it. Throws if this is not a log at all. */
+function tidy(j) {
+  if (!j || typeof j !== 'object' || !j.plan || !Array.isArray(j.log)) throw new Error('not a log');
+  const s = { ...blank(), ...j },
+    list = (v) => (Array.isArray(v) ? v : []),
+    txt = (v, n) => String(v ?? '').slice(0, n),
+    num = (v) => (Number.isFinite(+v) ? +v : 0),
+    whole = (v, lo, hi, or) => Math.min(hi, Math.max(lo, Math.round(num(v)) || or)),
+    when = (v) => (Number.isFinite(+v) && +v > 0 ? +v : Date.now()),
+    id = (v) =>
+      String(v ?? '')
+        .replace(/[^\w-]/g, '')
+        .slice(0, 24) || uid();
+  s.unit = s.unit === 'kg' ? 'kg' : 'lb';
+  s.days = s.days === 2 ? 2 : 3;
+  s.people = list(s.people)
+    .map((p) => ({ id: id(p?.id), name: txt(p?.name, 24) }))
+    .filter((p) => p.name);
+  if (!s.people.some((p) => p.id === 'me')) s.people.unshift({ id: 'me', name: 'You' });
+  const known = (p) => s.people.some((q) => q.id === p),
+    who = (v) => {
+      const w = list(v).filter(known);
+      return w.length ? w : ['me'];
+    };
+  const sets = (o) =>
+    Object.fromEntries(
+      Object.entries(o || {})
+        .filter(([p]) => known(p))
+        .map(([p, a]) => [
+          p,
+          list(a).map((x) => ({ w: Math.max(0, num(x?.w)), r: whole(x?.r, 1, 999, 1), e: whole(x?.e, 0, 4, 0) })),
+        ]),
+    );
+  const lifts = (a) =>
+    list(a)
+      .filter((x) => x && L[x.id])
+      .map((x) => ({
+        id: x.id,
+        n: whole(x.n, 1, 12, 1),
+        sets: sets(x.sets),
+        ...(x.note !== undefined ? { note: txt(x.note, 200) } : {}),
+        ...(x.knee ? { knee: true } : {}),
+        ...(x.closed ? { closed: true } : {}),
+        ...(x.cues
+          ? {
+              cues: list(x.cues)
+                .filter((c) => known(c?.p))
+                .map((c) => ({ p: c.p, c: txt(c.c, 80) })),
+            }
+          : {}),
+      }));
+  const plan = {},
+    fresh = PLAN();
+  for (const k of ['A', 'B', 'C', 'X']) {
+    const p = s.plan[k];
+    if (!p) {
+      if (k !== 'X') plan[k] = fresh[k];
+      continue;
+    }
+    plan[k] = {
+      name: txt(p.name, 40) || 'Session',
+      who: txt(p.who, 40),
+      ex: list(p.ex)
+        .filter((e) => L[e?.[0]]?.st !== undefined)
+        .map((e) => [e[0], whole(e[1], 1, 6, 3)]),
+    };
+  }
+  s.plan = plan;
+  s.log = s.log
+    .map((x) => ({
+      id: id(x?.id),
+      t: when(x?.t),
+      end: when(x?.end),
+      plan: plan[x?.plan] ? x.plan : 'A',
+      name: txt(x?.name, 40),
+      who: who(x?.who),
+      rpe: whole(x?.rpe, 1, 10, 5),
+      ...(x?.light ? { light: true } : {}),
+      ex: lifts(x?.ex),
+    }))
+    .filter((x) => x.ex.length);
+  s.cardio = list(s.cardio).map((x) => ({
+    id: id(x?.id),
+    t: when(x?.t),
+    type: txt(x?.type, 30) || 'Other',
+    min: Math.max(0, num(x?.min)),
+    km: Math.max(0, num(x?.km)),
+    hr: Math.max(0, num(x?.hr)),
+    split: /^\d:\d\d(\.\d)?$/.test(x?.split) ? x.split : '',
+    rpe: whole(x?.rpe, 1, 10, 4),
+  }));
+  s.tests = list(s.tests)
+    .map((x) => ({
+      id: id(x?.id),
+      t: when(x?.t),
+      kind: ['2k', '30 min', '6k', '5k', '500 m'].includes(x?.kind) ? x.kind : '2k',
+      m: num(x?.m),
+      sec: num(x?.sec),
+    }))
+    .filter((x) => x.m > 0 && x.sec > 0);
+  s.weight = list(s.weight)
+    .map((x) => ({ id: id(x?.id), t: when(x?.t), kg: num(x?.kg) }))
+    .filter((x) => x.kg > 20 && x.kg < 400);
+  if (s.act) {
+    const ex = lifts(s.act.ex),
+      w = who(s.act.who);
+    s.act = !ex.length
+      ? null
+      : {
+          ...s.act,
+          id: id(s.act.id),
+          t: when(s.act.t),
+          plan: plan[s.act.plan] ? s.act.plan : 'A',
+          name: txt(s.act.name, 40),
+          who: w,
+          ex,
+          i: whole(s.act.i, 0, ex.length - 1, 0),
+          p: w.includes(s.act.p) ? s.act.p : w[0],
+          rest: {},
+          w: Math.max(0, num(s.act.w)),
+          r: whole(s.act.r, 1, 999, 1),
+          e: whole(s.act.e, 0, 4, 2),
+          rpe: whole(s.act.rpe, 1, 10, 5),
+          fin: num(s.act.fin),
+          open: !!s.act.open,
+        };
+  }
+  s.sel = who(s.sel);
+  if (!s.sel.includes('me')) s.sel.unshift('me');
+  s.who = known(s.who) ? s.who : 'me';
+  s.pick = plan[s.pick] ? s.pick : null;
+  s.pt = plan[s.pt] ? s.pt : null;
+  s.pg = ['s', 'b', 'e', 'h'].includes(s.pg) ? s.pg : 's';
+  s.lift = L[s.lift] ? s.lift : 'rdl';
+  s.lightUntil = num(s.lightUntil);
+  s.sample = !!s.sample;
+  if (s.voice !== false) delete s.voice;
+  s.knee = Object.fromEntries(Object.entries(s.knee || {}).filter(([k, v]) => L[k] && Number.isFinite(+v)));
+  s.quiz = Object.fromEntries(
+    Object.entries(s.quiz || {})
+      .filter(([k]) => L[k])
+      .map(([k, v]) => [k, whole(v, 0, 3, 0)]),
+  );
+  return s;
+}
 function load() {
   try {
     const j = localStorage.getItem(KEY);
     if (j) {
       const was = JSON.parse(j);
-      S = { ...blank(), ...was };
+      S = tidy(was);
       /* a log saved before version 2 keeps everything, but its untouched default barbell day picks up the newer lifts */
       if ((was.v || 1) < 2) {
         if (JSON.stringify(S.plan.A?.ex) === `[["box_squat",3],["bench",3],["bb_row",3],["deadbug",2]]`)
@@ -237,7 +391,13 @@ function load() {
       }
       return;
     }
-  } catch (e) {}
+  } catch (e) {
+    /* a log that cannot be read is set aside, never overwritten */
+    try {
+      const j = localStorage.getItem(KEY);
+      if (j) localStorage.setItem(KEY + ':unreadable', j);
+    } catch (e2) {}
+  }
   if (/github\.io$/.test(location.hostname)) {
     S = blank();
   } else sample();
@@ -541,7 +701,15 @@ function more() {
 const A = () => S.act,
   cur = () => A().ex[A().i],
   cnt = (x, p) => x.sets[p]?.length || 0,
-  full = (x) => A().who.every((p) => cnt(x, p) >= x.n);
+  full = (x) => !!x.closed || A().who.every((p) => cnt(x, p) >= x.n),
+  /* the note for a lift: today's if there is one (even an emptied one), otherwise the latest from past sessions */
+  noteFor = (x) =>
+    x.note !== undefined
+      ? x.note
+      : [...S.log]
+          .sort((m, q) => q.t - m.t)
+          .flatMap((z) => z.ex.filter((q) => q.id === x.id))
+          .find((q) => q.note !== undefined)?.note || '';
 function prep() {
   const a = A(),
     x = cur(),
@@ -583,7 +751,7 @@ function gym() {
           .join(', ')
       : '';
   const old = [...S.log].sort((m, q) => q.t - m.t).flatMap((z) => z.ex.filter((q) => q.id === x.id)),
-    note = x.note || old.find((q) => q.note)?.note,
+    note = noteFor(x),
     cue = old.flatMap((q) => q.cues || []).find((q) => q.p === p)?.c;
   const info = [
     note && `<b>Note:</b> ${esc(note)}`,
@@ -677,7 +845,7 @@ const SH = {
   type: (v) =>
     `<h2>${v === 'w' ? 'Weight, ' + S.unit : L[cur().id].u ? 'Seconds' : 'Reps'}</h2><input id="fNum" inputmode="decimal" autocomplete="off" aria-label="Number" value="${v === 'w' ? wt(A().w) : A().r}"><button class="btn p" data-a="setNum" data-v="${v}">Set</button>${X_}`,
   note: () =>
-    `<h2>Note on ${L[cur().id].n}</h2><label>For next time<textarea id="fNote" maxlength="200">${esc(cur().note || '')}</textarea></label><button class="btn p" data-a="setNote">Save</button>${X_}`,
+    `<h2>Note on ${L[cur().id].n}</h2><label>For next time<textarea id="fNote" maxlength="200">${esc(noteFor(cur()))}</textarea></label><button class="btn p" data-a="setNote">Save</button>${X_}`,
   light: () => {
     const weeks = new Set(S.log.filter((s) => !s.light).map((s) => Math.floor((Date.now() - s.t) / (7 * DAY))));
     let run = 0;
@@ -889,8 +1057,11 @@ setInterval(() => {
     end = a.rest[a.p];
   if (c) c.textContent = mmss((Date.now() - a.t) / 1e3);
   if (r) {
+    /* no end time means the rest was skipped and the screen is about to redraw */
+    if (!(end > 0)) return;
     if (end > Date.now()) r.textContent = mmss((end - Date.now()) / 1e3 + 0.9);
     else {
+      delete a.rest[a.p];
       beep();
       vt(gym);
     }
@@ -1057,6 +1228,7 @@ const ACT = {
     save();
   },
   extra: () => {
+    delete cur().closed;
     cur().n++;
     nextP();
     shut();
@@ -1154,9 +1326,8 @@ const ACT = {
   },
   note: () => show('note'),
   setNote: () => {
-    const t = $('fNote').value.trim();
-    if (t) cur().note = t;
-    else delete cur().note;
+    /* an emptied note is kept as empty, so an older note stops coming back */
+    cur().note = $('fNote').value.trim();
     shut();
     gym();
     save();
@@ -1170,6 +1341,8 @@ const ACT = {
     if (used) {
       const left = Math.max(1, x.n - mx);
       x.n = mx;
+      /* closed for everyone, even a partner who had logged fewer sets */
+      x.closed = true;
       a.ex.splice(a.i + 1, 0, { id: v, n: left, sets: {} });
       goEx(a.i + 1);
     } else {
@@ -1210,7 +1383,7 @@ const ACT = {
   copyL: (v) => copy(summary(S.log.find((s) => s.id === v))),
   done: () => {
     const a = A(),
-      ex = a.ex.filter((x) => x.knee || x.note || Object.values(x.sets).some((q) => q.length));
+      ex = a.ex.filter((x) => x.knee || x.note !== undefined || Object.values(x.sets).some((q) => q.length));
     if (ex.some((x) => Object.values(x.sets).some((q) => q.length)))
       S.log.push({
         id: a.id,
@@ -1360,9 +1533,9 @@ const ACT = {
   backup: () => copy(JSON.stringify(S)),
   restore: () => {
     try {
-      const j = JSON.parse($('fJson').value);
-      if (!j.plan || !Array.isArray(j.log)) throw 0;
-      S = { ...blank(), ...j };
+      /* checked and cleaned before it replaces anything */
+      const next = tidy(JSON.parse($('fJson').value));
+      S = next;
       shut();
       draw();
       toast('Restored');
@@ -1382,8 +1555,20 @@ const ACT = {
   },
 };
 document.addEventListener('click', (e) => {
+  /* a workout that was already on screen when the app opened still needs sound and a lit screen: set them up on the first tap */
+  if (S.act?.open && e.target.closest('#run')) {
+    try {
+      ac = ac || new AudioContext();
+      if (ac.state === 'suspended') ac.resume();
+    } catch (e2) {}
+    if (!wl || wl.released) wake();
+  }
   const b = e.target.closest('[data-a]');
   if (b && ACT[b.dataset.a]) ACT[b.dataset.a](b.dataset.v);
+});
+/* the screen lock is dropped when you leave the app: take it again on the way back */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && S.act?.open) wake();
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'liftSel') {
@@ -1398,17 +1583,9 @@ addEventListener('resize', charts);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'fNum') document.querySelector('[data-a=setNum]')?.click();
 });
-const boot = (d) => {
+const boot = () => {
   load();
-  if (d?.tab) tab = d.tab;
   draw();
-  if (d?.sheet && SH[d.sheet.n])
-    try {
-      show(d.sheet.n, d.sheet.v);
-      d.f?.forEach(([i, v]) => {
-        if ($(i)) $(i).value = v;
-      });
-    } catch (e) {}
 };
 boot();
 let learn;
