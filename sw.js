@@ -1,9 +1,10 @@
 /* Heft service worker. Bump VERSION whenever a shell file changes.
    This origin is shared with other apps: only caches that start with "heft-" are ever touched. */
-const VERSION = '0.9.0';
+const VERSION = '0.10.0';
 const SHELL = 'heft-shell-' + VERSION,
   FONTS = 'heft-fonts',
-  POSE = 'heft-pose-0.10.21';
+  POSE = 'heft-pose-0.10.21',
+  VOICE = 'heft-voice-1'; // bump when the recordings in voice/ change
 const FILES = [
   './',
   'index.html',
@@ -14,6 +15,7 @@ const FILES = [
   'js/coach.js',
   'js/learn.js',
   'js/moves.js',
+  'js/voice.js',
   'vendor/three.module.min.js',
   'moves/moves.json',
   ...[
@@ -51,7 +53,12 @@ self.addEventListener('activate', (e) => {
       .then((ks) =>
         Promise.all(
           ks
-            .filter((k) => (k.startsWith('heft-shell-') && k !== SHELL) || (k.startsWith('heft-pose-') && k !== POSE))
+            .filter(
+              (k) =>
+                (k.startsWith('heft-shell-') && k !== SHELL) ||
+                (k.startsWith('heft-pose-') && k !== POSE) ||
+                (k.startsWith('heft-voice-') && k !== VOICE),
+            )
             .map((k) => caches.delete(k)),
         ),
       )
@@ -81,6 +88,7 @@ self.addEventListener('fetch', (e) => {
     return e.respondWith(keep(FONTS, req));
   if (url.origin !== location.origin || !url.pathname.startsWith(root)) return;
   if (url.pathname.endsWith('/manifest.webmanifest')) return e.respondWith(fetch(req, { cache: 'no-cache' }));
+  if (url.pathname.startsWith(root + 'voice/')) return e.respondWith(keep(VOICE, req)); // a recorded voice, fetched the first time it is chosen
   if (url.pathname.startsWith(root + 'vendor/pose/')) return e.respondWith(keep(POSE, req)); // about 16 MB, fetched the first time the camera coach opens
   e.respondWith(
     caches

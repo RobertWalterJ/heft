@@ -1,6 +1,7 @@
 /* Heft: state, training rules, screens and actions. The lifts live in lifts.js, the figure in figure.js,
    the Learn tab in learn.js, warm-ups in moves.js and the camera coach in coach.js. */
 import { AREA, L, KIT, PLAN } from './lifts.js';
+import { VOICES, chosen, speak, warm } from './voice.js';
 const $ = (i) => document.getElementById(i),
   esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const DAY = 864e5,
@@ -368,7 +369,7 @@ function tidy(j) {
   s.lift = L[s.lift] ? s.lift : 'rdl';
   s.lightUntil = num(s.lightUntil);
   s.sample = !!s.sample;
-  if (s.voice !== false) delete s.voice;
+  if (s.voice !== false && !VOICES[s.voice]) delete s.voice;
   s.knee = Object.fromEntries(Object.entries(s.knee || {}).filter(([k, v]) => L[k] && Number.isFinite(+v)));
   s.quiz = Object.fromEntries(
     Object.entries(s.quiz || {})
@@ -522,7 +523,7 @@ function today() {
       return `<button class="rowl" data-a="how" data-v="${x.id}"><b class="one">${L[x.id].n}</b><span class="n">${tgt(x.id, g)}<span class="s mute" style="font-weight:500"> · ${x.n} sets</span></span></button>`;
     })
     .join('')}</div>
-  ${hard ? `<p class="s" style="margin-top:6px">Hard ${esc(hard.type.toLowerCase())} in the last day and a half: leave three reps in hand on leg work.</p>` : swapped ? '<p class="s mute" style="margin-top:6px">Training alone, so the bench press becomes dumbbells.</p>' : ''}`
+  ${hard ? `<p class="s" style="margin-top:6px">Hard ${esc(hard.type.toLowerCase())} in the last day and a half: leave three reps in hand on leg work.</p>` : swapped ? '<p class="s mute hint" style="margin-top:6px">Training alone, so the bench press becomes dumbbells.</p>' : ''}`
   }
   <div class="tiles" style="grid-template-columns:repeat(5,1fr);margin-top:auto;padding-top:10px">${[
     ['mrun', 'lift', 'Warm up'],
@@ -603,7 +604,7 @@ function progress() {
     S.log
       .filter((s) => Date.now() - s.t < 7 * DAY)
       .forEach((s) => s.ex.forEach((x) => (vol[L[x.id].a] = (vol[L[x.id].a] || 0) + (x.sets.me?.length || 0))));
-    body = `${S.people.length > 1 ? `<div class="scroll" style="margin-bottom:8px">${S.people.map((p) => `<button class="chip sm" data-a="who" data-v="${p.id}" aria-pressed="${S.who === p.id}">${esc(p.name)}</button>`).join('')}</div>` : ''}${done.length ? `<label><span class="s">Estimated one-rep max, ${S.unit}</span><select id="liftSel">${done.map((e) => `<option value="${e}" ${e === S.lift ? 'selected' : ''}>${L[e].n}</option>`).join('')}</select></label><svg id="c1" data-h="136" role="img" aria-label="Estimated one-rep max over time" style="margin-top:8px"></svg>` : '<p class="mute" style="padding-block:14px">Log a few sessions and your lifts chart here.</p>'}
+    body = `${S.people.length > 1 ? `<div class="scroll" style="margin-bottom:8px">${S.people.map((p) => `<button class="chip sm" data-a="who" data-v="${p.id}" aria-pressed="${S.who === p.id}">${esc(p.name)}</button>`).join('')}</div>` : ''}${done.length ? `<label><span class="s">Estimated one-rep max, ${S.unit}</span><select id="liftSel">${done.map((e) => `<option value="${e}" ${e === S.lift ? 'selected' : ''}>${L[e].n}</option>`).join('')}</select></label><svg id="c1" data-h="${$('view').clientHeight < 620 ? 80 : 136}" role="img" aria-label="Estimated one-rep max over time" style="margin-top:8px"></svg>` : '<p class="mute" style="padding-block:14px">Log a few sessions and your lifts chart here.</p>'}
     <div style="margin-top:auto;padding-top:8px"><p class="s b">Hard sets, last 7 days <span class="mute" style="font-weight:500">(red mark is 5)</span></p>${Object.keys(
       AREA,
     )
@@ -657,7 +658,7 @@ function progress() {
         .join('') || '<p class="mute" style="padding-block:10px">Your sessions will collect here.</p>'
     }</div>`;
   }
-  return `<div class="scr"><div class="field"><div class="w"><h1 class="h1s">${head}</h1><div class="two" style="margin-top:8px"><div><div class="big" style="font-size:40px">${c.s === null ? '–' : (c.s > 0 ? '+' : '') + f1(c.s * 100) + '%'}</div><b class="s">Strength, five weeks</b></div><div><div class="big" style="font-size:40px">${c.w === null ? '–' : (c.w > 0 ? '+' : '') + f1(toU(c.w))}<small>${S.unit}</small></div><b class="s">Body weight trend</b></div></div></div></div>
+  return `<div class="scr${t === 'h' ? ' fixed' : ''}"><div class="field"><div class="w"><h1 class="h1s">${head}</h1><div class="two" style="margin-top:8px"><div><div class="big" style="font-size:40px">${c.s === null ? '–' : (c.s > 0 ? '+' : '') + f1(c.s * 100) + '%'}</div><b class="s">Strength, five weeks</b></div><div><div class="big" style="font-size:40px">${c.w === null ? '–' : (c.w > 0 ? '+' : '') + f1(toU(c.w))}<small>${S.unit}</small></div><b class="s">Body weight trend</b></div></div></div></div>
   <div class="pad fill"><div class="segt" role="group" aria-label="Section">${[
     ['s', 'Strength'],
     ['b', 'Body'],
@@ -679,14 +680,12 @@ function more() {
     ],
     S.unit,
   )}</div>
-  <div class="rowl" style="min-height:64px"><b>Spoken cues</b>${sg(
-    'voice',
-    [
-      ['1', 'On'],
-      ['0', 'Quiet'],
-    ],
-    S.voice === false ? '0' : '1',
-  )}</div>
+  <div style="padding-block:10px;border-bottom:1px solid var(--line)"><b>Voice</b><div class="segt" style="margin-top:8px">${[
+    ...Object.entries(VOICES),
+    ['', 'Off'],
+  ]
+    .map(([v, t]) => `<button data-a="voice" data-v="${v}" aria-pressed="${chosen(S.voice) === v}">${t}</button>`)
+    .join('')}</div></div>
   <div style="padding-block:12px;border-bottom:1px solid var(--line)"><b>Training partners</b><div class="row wrap" style="margin-top:8px">${S.people
     .filter((p) => p.id !== 'me')
     .map(
@@ -963,12 +962,12 @@ $('sheet').addEventListener('click', (e) => {
   if (e.target === $('sheet')) shut();
 });
 /* change screens with a short cross-fade. The log is saved first, because the redraw happens a frame later. */
+/* change screen or state: save first, redraw, then let the new screen fade in.
+   The fade is plain CSS, so taps are never held up waiting for it. */
 const vt = (f) => {
   save();
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion:reduce)').matches) return f();
-  const t = document.startViewTransition(f);
-  t.ready?.catch(() => {});
-  t.finished?.catch(() => {});
+  f();
+  (document.querySelector('#run:not([hidden]) .field') || document.querySelector('#view .scr'))?.classList.add('in');
 };
 let tt;
 const toast = (m) => {
@@ -1278,7 +1277,7 @@ const ACT = {
       await m.open(c, {
         id: v,
         name: L[v].n,
-        voice: S.voice !== false,
+        voice: chosen(S.voice),
         onClose: bye,
         onUse: (n, s) => {
           bye();
@@ -1305,8 +1304,10 @@ const ACT = {
     }
   },
   voice: (v) => {
-    S.voice = v === '1';
+    S.voice = v || false;
     draw();
+    /* let them hear it */
+    speak(v, ['ready'], 'Ready');
   },
   type: (v) => {
     show('type', v);
@@ -1588,6 +1589,8 @@ const boot = () => {
   draw();
 };
 boot();
+/* fetch the recorded voice in the background, so it is there at the gym with no signal */
+setTimeout(() => warm(chosen(S.voice)), 4000);
 let learn;
 import('./learn.js')
   .then((m) => {
@@ -1632,18 +1635,21 @@ import('./moves.js')
   .catch(() => {});
 /* installed app: offline shell, durable storage, install and update prompts */
 let ask;
+/* a notice that floats over the page, so it never pushes the layout down. It can be dismissed and comes back next time the app opens. */
 const bar = (t, b, go) => {
+  document.getElementById('note')?.remove();
   const n = document.createElement('div');
-  n.className = 'w row sp';
-  n.style.paddingBlock = '10px';
-  n.innerHTML = '<b></b><button class="btn p"></button>';
-  n.firstChild.textContent = t;
-  n.lastChild.textContent = b;
-  n.lastChild.onclick = () => {
+  n.id = 'note';
+  n.setAttribute('role', 'status');
+  n.innerHTML = '<b></b><button></button><button class="x" aria-label="Dismiss">×</button>';
+  n.children[0].textContent = t;
+  n.children[1].textContent = b;
+  n.children[1].onclick = () => {
     n.remove();
     go();
   };
-  $('view').before(n);
+  n.children[2].onclick = () => n.remove();
+  document.body.append(n);
 };
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();

@@ -1,6 +1,7 @@
 /* Camera coach. MediaPipe Pose Landmarker finds 33 body points in each frame, on the phone. Nothing is recorded or sent anywhere.
    Judge turns joint positions into reps and short cues. It takes plain points, so it can be tested without a camera. */
 import { Figure } from './figure.js';
+import { speak, hush, clip } from './voice.js';
 const deg = 180 / Math.PI,
   ang = (a, b, c) => {
     const u = [a.x - b.x, a.y - b.y, a.z - b.z],
@@ -270,15 +271,8 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
   root.querySelector('h2').textContent = name;
   const q = (i) => root.querySelector('#' + i),
     vid = q('cv'),
-    say = (t) => {
-      if (!voice) return;
-      try {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(t);
-        u.rate = 1.1;
-        speechSynthesis.speak(u);
-      } catch (e) {}
-    },
+    /* voice is the name of the chosen voice, or '' for quiet */
+    say = (clips, text) => speak(voice, clips, text),
     tell = (t) => {
       const e = q('cq');
       if (e) e.textContent = t;
@@ -304,8 +298,8 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
     fig?.stop();
     try {
       wake?.release();
-      speechSynthesis.cancel();
     } catch (e) {}
+    hush();
     root.innerHTML = '';
   };
   root.onclick = async (e) => {
@@ -425,7 +419,7 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
     if (!started) {
       started = 1;
       tell('Ready when you are.');
-      say('Ready');
+      say(['ready'], 'Ready');
     }
     const S = side ? 'L' : 'R',
       one = {};
@@ -436,7 +430,10 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
       if (r.rep) q('cn').textContent = r.rep;
       flash = t;
       tell(r.cue ? r.cue[0] : 'Good rep');
-      say((r.rep || '') + (r.cue ? '. ' + r.cue[0] : ''));
+      say(
+        [r.rep && clip.number(r.rep), r.cue && clip.cue(r.cue[0])].filter(Boolean),
+        (r.rep || '') + (r.cue ? '. ' + r.cue[0] : ''),
+      );
       if (r.cue) fig?.light(r.cue[1], 'bad');
     }
   };

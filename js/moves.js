@@ -1,6 +1,7 @@
 /* Warm-ups, mobility, stretches, balance and yoga: 361 recorded moves from the Desk Break library by Shlomy Reshef (MIT),
    played on the same mannequin. tools/build_moves.py makes moves/moves.json and the .bin files. */
 import { Figure } from './figure.js';
+import { speak, hush, clip, chosen } from './voice.js';
 const CAT = {
   'hips-legs': 'Hips and legs',
   'back-spine': 'Back and spine',
@@ -145,20 +146,7 @@ export function create(X) {
       fig?.stop();
       fig = null;
     },
-    hush = () => {
-      try {
-        speechSynthesis.cancel();
-      } catch (e) {}
-    },
-    say = (t) => {
-      if (X.S.voice === false) return;
-      try {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(t);
-        u.rate = 1.05;
-        speechSynthesis.speak(u);
-      } catch (e) {}
-    };
+    say = (clips, text) => speak(chosen(X.S.voice), clips, text);
   const page = (title, body, foot = '', back = 'mx') => {
     kill();
     pg.hidden = false;
@@ -220,7 +208,7 @@ export function create(X) {
       `<div class="row"><button class="btn" data-a="mprev" aria-label="Previous move">Back</button><button class="btn grow" data-a="mpause">${R.paused ? 'Resume' : 'Pause'}</button><button class="btn p grow" data-a="mnext">${nx ? 'Next' : 'Finish'}</button></div>`,
     );
     show(m);
-    say(m.n + '. ' + m.a);
+    say([clip.move(m.id), ...(m.a ? [clip.amount(m.a)] : [])], m.n + '. ' + m.a);
   };
   const done = () => {
     stopRun();
@@ -327,7 +315,7 @@ export function create(X) {
         R.left -= dt;
         if (R.half && !R.said && R.left < R.len / 2) {
           R.said = 1;
-          say('Switch sides');
+          say(['switch'], 'Switch sides');
         }
         if (R.left <= 0) return A.mnext();
         q('mt').textContent = mmss(R.left + 0.9);

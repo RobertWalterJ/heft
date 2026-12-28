@@ -29,6 +29,8 @@ const PHONES = [
   [400, 860],
   [360, 740],
   [412, 880],
+  [412, 760],
+  [360, 640],
 ];
 let BASE;
 
@@ -115,6 +117,25 @@ const SUITES = {
       await fits('rest', '#run');
       await tap('end', undefined, '#run');
       await fits('finish', '#run');
+      await tap('done', undefined, '#run');
+      /* the real site starts with an empty log and may show the install notice */
+      await tab('more');
+      await tap('sheet', 'fresh');
+      await tap('fresh');
+      await page.evaluate(() => {
+        const e = new Event('beforeinstallprompt');
+        e.prompt = () => {};
+        dispatchEvent(e);
+      });
+      await tap('pick', 'A', '#view');
+      await fits('today with an empty log and the install notice');
+      check(
+        `${size.join('x')} session buttons keep their height`,
+        (await page
+          .locator('#view .chip.sm')
+          .first()
+          .evaluate((b) => b.getBoundingClientRect().height)) >= 40,
+      );
       await ctx.close();
     }
   },
@@ -386,6 +407,34 @@ const SUITES = {
       }
       return { bad: [...new Set(bad)], lifts: Object.keys(L).length, moves: d.moves.length };
     });
+    /* every phrase the app can speak has a recording in each voice */
+    const voice = await page.evaluate(async () => {
+      const { clip, VOICES } = await import('/js/voice.js');
+      const d = await (await fetch('/moves/moves.json')).json(),
+        code = await (await fetch('/js/coach.js')).text(),
+        missing = [];
+      const cues = [...code.matchAll(/\['([A-Z][^']+)',\s*\[/g)].map((m) => m[1]);
+      const need = [
+        'ready',
+        'switch',
+        ...Array.from({ length: 50 }, (_, i) => clip.number(i + 1)),
+        ...cues.map(clip.cue),
+        ...d.moves.map((m) => clip.move(m.id)),
+        ...d.moves.filter((m) => m.a).map((m) => clip.amount(m.a)),
+      ];
+      for (const name of Object.keys(VOICES).filter((v) => v !== 'phone')) {
+        const index = await (await fetch(`/voice/${name}.json`)).json(),
+          size = (await (await fetch(`/voice/${name}.pack`)).arrayBuffer()).byteLength;
+        for (const k of need)
+          if (!index.clips[k] || index.clips[k][0] + index.clips[k][1] > size || index.clips[k][1] < 500)
+            missing.push(name + ' ' + k);
+      }
+      return { missing, cues: cues.length };
+    });
+    check(
+      `every spoken phrase has a recording (${voice.cues} coach cues): ` + voice.missing.slice(0, 5).join('; '),
+      voice.missing.length === 0 && voice.cues >= 10,
+    );
     check('lift and move data is consistent: ' + out.bad.slice(0, 5).join('; '), out.bad.length === 0);
     check(`there are lifts and moves to show (${out.lifts}, ${out.moves})`, out.lifts > 30 && out.moves > 300);
     await ctx.close();
