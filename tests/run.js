@@ -978,6 +978,144 @@ const SUITES = {
     await ctx.close();
   },
 
+  /* the week in Plan: seeing and changing what is on which day, and Today following it */
+  async calendar(browser, check) {
+    for (const size of [
+      [400, 860],
+      [360, 640],
+    ]) {
+      const { ctx, page, tap, tab, saved, text } = await open(browser, check, size);
+      /* a Monday, so the whole week is ahead */
+      await page.clock.setFixedTime(new Date(2027, 0, 4, 9));
+      await page.evaluate(() => {
+        const s = JSON.parse(localStorage['heft:state']);
+        s.log = s.log.filter((x) => x.t < +new Date(2027, 0, 3));
+        s.cardio = [];
+        localStorage['heft:state'] = JSON.stringify(s);
+      });
+      await page.reload();
+      await page.waitForSelector('#view .scr');
+      const day = (d) => page.innerText(`#view .cal:nth-of-type(${d})`),
+        rows = async () => page.locator('#view .cal').allInnerTexts(),
+        name = async (k) => (await saved()).plan[k].name;
+      const [A, B, C] = [await name('A'), await name('B'), await name('C')];
+      const before = await text('#view h1');
+      await tab('plan');
+      await tap('pv', 'w');
+      check('looking at the calendar changes nothing on its own', !(await saved()).week && (await rows()).length === 7);
+      await tab('today');
+      check('and Today still takes turns', (await text('#view h1')) === before);
+      await tab('plan');
+      await tap('usualDays');
+      let w = await rows();
+      check(
+        'each day lists its session and exercises',
+        w[0].includes(A) &&
+          w[2].includes(B) &&
+          w[4].includes(C) &&
+          w[2].includes('Romanian deadlift') &&
+          w[1].includes('Rest day'),
+      );
+      const fit = await page.evaluate(() => [
+        document.querySelector('#view').scrollHeight - document.querySelector('#view').clientHeight,
+        document.documentElement.scrollWidth - innerWidth,
+      ]);
+      check(`${size.join('x')}: the calendar fits (${fit})`, fit[0] <= 1 && fit[1] <= 0);
+      await tab('today');
+      check(
+        'Today shows what is planned today',
+        (await text('#view h1')) === A && (await text('#view')).includes('Planned today'),
+      );
+
+      /* one week only */
+      await tab('plan');
+      await page.locator('#view .cal').nth(1).click();
+      await page.locator('#sheet [data-a=day]', { hasText: A }).click();
+      check(
+        'a move says what will happen first',
+        (await text('#sheet')).includes(`${A} will be on Tuesday instead of Monday.`) &&
+          !Object.keys((await saved()).dates).length,
+      );
+      await page.locator('#sheet [data-a=setDay]').first().click();
+      w = await rows();
+      check('a session can move for one week', w[1].includes(A) && w[0].includes('Rest day'));
+      await tap('wk', '1');
+      w = await rows();
+      check('and the next week keeps its usual days', w[0].includes(A) && w[1].includes('Rest day'));
+      await tab('today');
+      check('Today follows the move', (await text('#view h1')) === A && (await text('#view')).includes('Tuesday'));
+
+      /* every week: two sessions trade places */
+      await tab('plan');
+      await tap('wk', '1');
+      await page.locator('#view .cal').nth(4).click();
+      await page.locator('#sheet [data-a=day]', { hasText: B }).click();
+      await page.locator('#sheet [data-a=setDay]').nth(1).click();
+      w = await rows();
+      check(
+        'two sessions can trade days for good',
+        w[4].includes(B) && w[2].includes(C) && (await saved()).week.B === 5 && (await saved()).week.C === 3,
+      );
+
+      /* one exercise */
+      await page.locator('#view .cal').nth(4).click();
+      await page.locator('#sheet [data-a=edit]').first().click();
+      const e = (await text('#sheet h2')).trim();
+      await tap('exDay', 'A', '#sheet');
+      await tap('exDay', 'B', '#sheet');
+      await page.locator('#sheet [data-a=close]').click();
+      const s = await saved(),
+        has = (k) =>
+          page.evaluate(
+            async ([ids, n]) => {
+              const { L } = await import('/js/lifts.js');
+              return ids.some((i) => L[i].n === n);
+            },
+            [s.plan[k].ex.map((x) => x[0]), e],
+          );
+      check('an exercise can move from one day to another', (await has('A')) && !(await has('B')));
+      check('and the calendar shows it there', (await rows())[0].includes(A) && !(await rows())[4].includes(e));
+
+      /* a rest day, and staying put after reopening */
+      await page.locator('#view .cal').nth(2).click();
+      await page.locator('#sheet [data-a=day]', { hasText: 'Rest day' }).click();
+      await page.locator('#sheet [data-a=setDay]').first().click();
+      check('a day can be cleared', (await rows())[2].includes('Rest day'));
+      const kept = await rows();
+      await page.reload();
+      await page.waitForSelector('#view .scr');
+      await tab('plan');
+      await tap('wk', '1');
+      check('the calendar is the same after reopening', JSON.stringify(await rows()) === JSON.stringify(kept));
+
+      /* done on another day than planned */
+      await page.evaluate(() => {
+        const s = JSON.parse(localStorage['heft:state']);
+        s.log.push({
+          ...s.log.at(-1),
+          id: 'early',
+          plan: 'A',
+          name: s.plan.A.name,
+          t: Date.now(),
+          end: Date.now() + 3e6,
+        });
+        localStorage['heft:state'] = JSON.stringify(s);
+      });
+      await page.reload();
+      await page.waitForSelector('#view .scr');
+      check('a session done early is not asked for again', (await text('#view h1')) !== A);
+      await tab('plan');
+      w = await rows();
+      check('and the calendar shows it as done', w[0].includes('Done') && w[1].includes('Already done on Monday'));
+      await tap('wk', '-1');
+      check(
+        'past weeks show what was logged, and empty days cannot be planned',
+        (await page.locator('#view .cal:disabled').count()) >= 1,
+      );
+      await ctx.close();
+    }
+  },
+
   /* the front page over a month, and replacing a one-off workout */
   async cover(browser, check) {
     const { ctx, page, tap, tab, saved } = await open(browser, check);

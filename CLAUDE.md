@@ -30,6 +30,7 @@ Strength log, planner and gym partner. Static files, no build step.
 - Unknown is a value. A missing or malformed rating stays unknown through saving, export and restore, and is never described as a good or bad answer.
 - Mixed weights, unfinished exercises, a change partway through or the same exercise twice in a session mean no suggestion: show the history and let the person choose. A lighter week or an unclear session between two misses breaks the run.
 - A knee report (`S.reports`) belongs to a person, an exercise and a date. It comes before any target and only an explicit update closes it.
+- The calendar in Plan: `S.week` is each session's usual weekday, `S.dates` holds changes to one date, and `planOn()` combines them. Today follows it through `nextDay()`. With no days chosen, sessions take turns as before.
 - A one-off workout becomes the next session only through `useNext()`. A log is replaced only through `ACT.replaceLog`, which keeps a copy under `heft:before` and confirms the write before using it.
 - Nothing the rep counter says is saved. Only its count is offered, for checking.
 - Say main and supporting muscles, not works hardest: nothing is measured.

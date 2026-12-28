@@ -53,6 +53,7 @@ const blank = () => ({
   knee: {},
   reports: [],
   gone: [],
+  dates: {},
   cues: {},
   hex: 55 / 2.2046226,
 });
@@ -149,8 +150,35 @@ const watts = (t) => 2.8 / Math.pow(t.sec / t.m, 3);
 const order = () => ['A', 'B', 'C'].slice(0, S.days);
 const lastOf = (k) => Math.max(0, ...S.log.filter((s) => s.plan === k).map((s) => s.t));
 const keys = () => (S.plan.X ? [...order(), 'X'] : order());
+/* ---------- the calendar. S.week gives each session its usual weekday (0 is Sunday). S.dates holds changes to a single
+   date: a session, or '-' for a rest day. Until days have been chosen, sessions simply take turns. */
+const dayAt = (t, n = 0) => {
+    const d = new Date(t);
+    return +new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);
+  },
+  monday = (t) => dayAt(t, -((new Date(t).getDay() + 6) % 7)),
+  weekday = (t, how = 'long') => new Date(t).toLocaleDateString('en-CA', { weekday: how }),
+  usual = (t) => order().find((k) => S.week?.[k] === new Date(t).getDay()) || null,
+  planOn = (t) => {
+    const o = S.dates[iso(t)];
+    return o === '-' ? null : keys().includes(o) ? o : usual(t);
+  },
+  /* a session done earlier or later in the same week than planned is still done */
+  doneIn = (k, t) => S.log.find((x) => x.plan === k && monday(x.t) === monday(t)),
+  scheduled = () => !!S.week && order().some((k) => S.week[k] != null),
+  /* the next planned day whose session has not been done */
+  nextDay = () => {
+    for (let i = 0; i < 21; i++) {
+      const t = dayAt(Date.now(), i),
+        k = planOn(t);
+      if (k && !doneIn(k, t)) return { k, t, i };
+    }
+    return null;
+  };
 const nextKey = () =>
-  S.pick && keys().includes(S.pick) ? S.pick : order().reduce((a, b) => (lastOf(b) < lastOf(a) ? b : a));
+  S.pick && keys().includes(S.pick)
+    ? S.pick
+    : nextDay()?.k || order().reduce((a, b) => (lastOf(b) < lastOf(a) ? b : a));
 const exFor = (k, sel) =>
   S.plan[k].ex.map(([id, n]) => ({
     id: sel.length < 2 && L[id].solo ? L[id].solo : id,
@@ -394,9 +422,19 @@ function tidy(j) {
   s.who = here(s.who) ? s.who : 'me';
   s.pick = plan[s.pick] ? s.pick : null;
   s.pt = plan[s.pt] ? s.pt : null;
+  s.pv = s.pv === 'w' ? 'w' : 's';
   s.pg = ['s', 'b', 'e', 'h'].includes(s.pg) ? s.pg : 's';
   s.lift = L[s.lift] ? s.lift : 'rdl';
   s.lightUntil = num(s.lightUntil);
+  const days = Object.entries(s.week || {}).filter(
+    ([k, v]) => 'ABC'.includes(k) && Number.isInteger(v) && v >= 0 && v < 7,
+  );
+  if (s.week) s.week = Object.fromEntries(days.filter(([, v], i) => days.findIndex((q) => q[1] === v) === i));
+  s.dates = Object.fromEntries(
+    Object.entries(s.dates || {}).filter(
+      ([d, k]) => /^\d{4}-\d\d-\d\d$/.test(d) && +new Date(d) > Date.now() - 60 * DAY && (k === '-' || plan[k]),
+    ),
+  );
   s.sample = !!s.sample;
   if (s.voice !== false && !VOICES[s.voice]) delete s.voice;
   delete s.undo;
@@ -546,7 +584,8 @@ function today() {
     xs = exFor(k, S.sel),
     swapped = S.sel.length < 2 && S.plan[k].ex.some(([e]) => L[e].solo),
     first = xs[0] && target('me', xs[0].id),
-    mins = sessMin(xs, S.sel.length);
+    mins = sessMin(xs, S.sel.length),
+    when = !S.pick && nextDay();
   const hard = S.cardio.find((c) => c.rpe >= 7 && !isSample(c, S.sample) && Date.now() - c.t < 36 * 36e5),
     mon = mid(Date.now()) - ((new Date().getDay() + 6) % 7) * DAY;
   let did = 0;
@@ -560,7 +599,7 @@ function today() {
     return `<i class="${t === mid(Date.now()) ? 'now' : ''}">${s ? '<u style="background:#0a0a0a"></u>' : ''}${c ? '<u style="background:#1f4fe0"></u>' : ''}</i>`;
   }).join('');
   return `<div class="scr"><div class="field"><div class="w">
-  <div class="row sp"><b>${S.act ? 'In progress' : (light() ? 'Lighter week' : 'Next up') + ', about ' + mins + ' min'}</b><button class="wk" data-a="pgo" data-v="h" aria-label="This week: ${did} active ${did === 1 ? 'day' : 'days'}. Open history">${wk}</button></div>
+  <div class="row sp"><b>${S.act ? 'In progress' : (light() ? 'Lighter week' : when ? (when.i ? weekday(when.t) : 'Planned today') : 'Next up') + ', about ' + mins + ' min'}</b><button class="wk" data-a="pgo" data-v="h" aria-label="This week: ${did} active ${did === 1 ? 'day' : 'days'}. Open history">${wk}</button></div>
   <h1 class="h1s" style="margin-top:4px">${esc(S.act ? S.act.name : P.name)}</h1>
   ${S.act ? '' : `<div class="tpic">${!xs[0] || !first ? '' : first.manual ? `<p>${first.line}</p>` : pic(first.w, xs[0].id)}</div><div class="row wrap" role="group" aria-label="Who is training" style="margin-top:10px">${S.people.map((p) => chip('sel', p.id, S.sel.includes(p.id), p.name)).join('')}<button class="chip" data-a="sheet" data-v="people" aria-label="Add a training partner">+</button></div>`}
   <button class="btn k full" style="margin-top:12px" data-a="${S.act ? 'resume' : 'start'}">${S.act ? 'Back to workout' : S.sel.length > 1 ? 'Start together' : 'Start'}</button></div></div>
@@ -592,7 +631,47 @@ function today() {
     .join('')}</div>
   ${S.sample ? '<p class="s mute" style="margin-top:8px">You are looking at sample training. <button class="link" style="min-height:0" data-a="sheet" data-v="fresh">Start my own</button></p>' : ''}</div></div>`;
 }
+/* one week, a row for each day: what was done, or what is planned */
+let wkOff = 0;
+function calendar() {
+  const from = dayAt(monday(Date.now()), wkOff * 7),
+    now = iso(Date.now()),
+    names = (xs) => xs.map(([e]) => L[e].n).join(', ');
+  const rows = Array.from({ length: 7 }, (_, i) => {
+    const t = dayAt(from, i),
+      d = iso(t),
+      logs = S.log.filter((x) => iso(x.t) === d),
+      cardio = S.cardio.filter((x) => iso(x.t) === d),
+      past = d < now,
+      k = planOn(t),
+      early = k && doneIn(k, t);
+    let go = `data-a="day" data-v="${d}"`,
+      top = '',
+      sub = '';
+    if (logs.length) {
+      go = `data-a="open" data-v="log:${logs[0].id}"`;
+      top = `${esc(logs.map((x) => x.name).join(', '))}<span class="need ok">Done</span>`;
+      sub = names(logs.flatMap((x) => x.ex.map((e) => [e.id])));
+    } else if (past) {
+      go = cardio.length ? `data-a="open" data-v="cardio:${cardio[0].id}"` : 'disabled';
+      top = cardio.length ? '' : '<span class="mute">Nothing logged</span>';
+    } else if (k && early) {
+      top = `<span class="mute">${esc(S.plan[k].name)}</span>`;
+      sub = 'Already done on ' + weekday(early.t);
+    } else if (k) {
+      top = esc(S.plan[k].name);
+      sub = names(S.plan[k].ex) || 'No exercises yet';
+    } else top = '<span class="mute">Rest day</span>';
+    const c = cardio.map((x) => esc(x.type) + ', ' + f1(x.min) + ' min').join('. ');
+    return `<button class="rowl cal${d === now ? ' now' : ''}" ${go}${d === now ? ' aria-current="date"' : ''}><span class="date">${weekday(t, 'short')}<b>${new Date(t).getDate()}</b></span><span class="grow">${top ? `<b class="calt">${top}</b>` : ''}${sub ? `<span class="s mute clamp">${sub}</span>` : ''}${c ? `<span class="s mute one">${c}</span>` : ''}</span></button>`;
+  }).join('');
+  const base = S.days === 3 ? 'Monday, Wednesday and Friday' : 'Tuesday and Friday';
+  return `<div class="scr fixed"><div class="field"><div class="w"><div class="row sp"><h1 class="h1s">${wkOff === 0 ? 'This week' : wkOff === 1 ? 'Next week' : wkOff === -1 ? 'Last week' : ds(from)}</h1><button class="chip sm" data-a="pv" data-v="s">Sessions</button></div>
+  <div class="row" style="margin-top:10px"><button class="chip sm" data-a="wk" data-v="-1" aria-label="Earlier week">‹ Earlier</button><b class="s grow" style="text-align:center">${ds(from)} to ${ds(dayAt(from, 6))}</b><button class="chip sm" data-a="wk" data-v="1" aria-label="Later week">Later ›</button></div></div></div>
+  <div class="pad fill" style="overflow:auto">${scheduled() ? '' : `<div class="over"><p>You have not chosen your training days yet. Tap a day to put a session on it, or begin with ${base} and change them afterwards.</p><button class="btn p" data-a="usualDays">Use ${base}</button></div>`}${rows}</div></div>`;
+}
 function plan() {
+  if (S.pv === 'w') return calendar();
   const ks = keys(),
     k = ks.includes(S.pt) ? S.pt : nextKey(),
     P = S.plan[k],
@@ -600,7 +679,7 @@ function plan() {
     kind = DAYS[P.type] ? P.type : dayOf(ids),
     cov = covers(kind, ids),
     undo = S.undo?.k === k;
-  return `<div class="scr"><div class="field"><div class="w"><h1 class="h1s">${S.days} days a week</h1><div class="row wrap" style="margin-top:12px">${[2, 3].map((n) => chip('days', n, S.days === n, n + ' days')).join('')}<button class="chip" data-a="sheet" data-v="light" aria-pressed="${light()}">${light() ? 'Lighter week on' : 'Lighter week'}</button></div></div></div>
+  return `<div class="scr"><div class="field"><div class="w"><div class="row sp"><h1 class="h1s">${S.days} days a week</h1><button class="chip sm" data-a="pv" data-v="w">Calendar</button></div><div class="row wrap" style="margin-top:12px">${[2, 3].map((n) => chip('days', n, S.days === n, n + ' days')).join('')}<button class="chip" data-a="sheet" data-v="light" aria-pressed="${light()}">${light() ? 'Lighter week on' : 'Lighter week'}</button></div></div></div>
   <div class="pad fill"><div class="scroll" role="group" aria-label="Session">${ks.map((o) => `<button class="chip sm" data-a="pt" data-v="${o}" aria-pressed="${o === k}">${esc(S.plan[o].name)}</button>`).join('')}</div>
   <p class="s mute hint" style="margin:8px 0 2px">${esc(P.who)}, about ${sessMin(
     P.ex.map(([id, n]) => ({ id, n })),
@@ -972,6 +1051,27 @@ const dateF = (t) =>
 const UNTESTED =
   'Experimental. This counter hasn’t been tested on a person doing these exercises. Check the count before saving.';
 let cand, waiting;
+const dayName = (n) => weekday(dayAt(Date.now(), n - new Date().getDay()));
+/* the other day in the same week that already holds this session. Moving a session there and back is a trade. */
+const elsewhere = (t, k) =>
+  Array.from({ length: 7 }, (_, i) => dayAt(monday(t), i)).find(
+    (o) => iso(o) !== iso(t) && iso(o) >= iso(Date.now()) && planOn(o) === k && !doneIn(k, o),
+  );
+const trade = (t, k) => {
+  const was = planOn(t);
+  if (k === '-') return `${S.plan[was].name} will come off this day.`;
+  const o = elsewhere(t, k);
+  return (
+    `${S.plan[k].name} will be on ${weekday(t)}` +
+    (o
+      ? was
+        ? `, and ${S.plan[was].name} will take its place on ${weekday(o)}.`
+        : ` instead of ${weekday(o)}.`
+      : was
+        ? ` instead of ${S.plan[was].name}.`
+        : '.')
+  );
+};
 const cueOn = (x, p) => p === 'me' && !!S.cues[x.id];
 const SH = {
   why: () => {
@@ -1061,12 +1161,35 @@ const SH = {
     const [k, i] = v.split(':'),
       [e, n] = S.plan[k].ex[i] || [];
     if (!e) return X_;
-    return `<h2>${L[e].n}</h2><div class="stepr"><button data-a="sets" data-v="-1" aria-label="Fewer sets">−</button><div><b>${n}</b><span>sets</span></div><button data-a="sets" data-v="1" aria-label="More sets">+</button></div><div class="row wrap"><button class="btn" data-a="how" data-v="${e}">How to do it</button><button class="btn" data-a="rmEx">Remove</button></div><div>${swaps(
+    return `<h2>${L[e].n}</h2><div class="stepr"><button data-a="sets" data-v="-1" aria-label="Fewer sets">−</button><div><b>${n}</b><span>sets</span></div><button data-a="sets" data-v="1" aria-label="More sets">+</button></div><div class="row wrap"><button class="btn" data-a="how" data-v="${e}">How to do it</button><button class="btn" data-a="rmEx">Remove</button></div>${
+      k === 'X'
+        ? ''
+        : `<div><h3>Which sessions include it?</h3><div class="row wrap" style="margin-top:8px">${order()
+            .map(
+              (o) =>
+                `<button class="chip sm" data-a="exDay" data-v="${o}" aria-pressed="${S.plan[o].ex.some((x) => x[0] === e)}">${S.week?.[o] != null ? dayName(S.week[o]) + ', ' : ''}${esc(S.plan[o].name)}</button>`,
+            )
+            .join('')}</div><p class="s mute" style="margin-top:6px">This changes the session every week.</p></div>`
+    }<div>${swaps(
       'planSwap',
       e,
       S.plan[k].ex.map((x) => x[0]),
       S.plan[k].kit,
     )}</div>${X_}`;
+  },
+  day: (v) => {
+    const [d, chosen] = v.split('|'),
+      t = +new Date(d + 'T12:00'),
+      now = planOn(t),
+      k = chosen === undefined ? now || '-' : chosen,
+      day = weekday(t),
+      X = S.plan[k],
+      moved = k !== (now || '-');
+    return `<h2>${day}, ${longDate(t)}</h2><div class="row wrap" role="group" aria-label="Session">${[...keys(), '-'].map((o) => `<button class="chip sm" data-a="day" data-v="${d}|${o}" aria-pressed="${o === k}">${o === '-' ? 'Rest day' : esc(S.plan[o].name)}</button>`).join('')}</div>${
+      moved
+        ? `<p>${esc(trade(t, k))}</p><button class="btn p" data-a="setDay" data-v="${d}|${k}">Only on ${longDate(t)}</button>${k === 'X' ? '' : `<button class="btn" data-a="setDay" data-v="${d}|${k}|all">Every ${day}</button>`}`
+        : ''
+    }${X ? `<div><h3>Exercises</h3>${X.ex.map(([e, n], i) => `<button class="rowl" data-a="edit" data-v="${k}:${i}"><img class="th" data-th="${e}" alt=""><b class="one">${L[e].n}</b><span class="n">${n} × ${L[e].r.join('–')}${L[e].u || ''}</span></button>`).join('')}<p class="s mute" style="margin-top:6px">Tap an exercise to change it or move it to another day.</p><button class="btn" data-a="add" data-v="${k}">Add an exercise</button></div>` : ''}${X_}`;
   },
   add: (v) => {
     const [k, need] = v.split(':'),
@@ -1369,6 +1492,7 @@ const useNext = (X) => {
 const ACT = {
   tab: (v) => {
     tab = v;
+    wkOff = 0;
     vt(draw);
   },
   sheet: (v) => show(v),
@@ -1384,6 +1508,7 @@ const ACT = {
   dropX: () => {
     delete S.plan.X;
     S.pick = null;
+    for (const d in S.dates) if (S.dates[d] === 'X') delete S.dates[d];
     draw();
   },
   days: (v) => {
@@ -1806,6 +1931,63 @@ const ACT = {
     delete S.undo;
     draw();
   },
+  pv: (v) => {
+    S.pv = v;
+    wkOff = 0;
+    vt(draw);
+  },
+  wk: (v) => {
+    wkOff += +v;
+    vt(draw);
+  },
+  day: (v) => show('day', v),
+  usualDays: () => {
+    S.week = S.days === 3 ? { A: 1, B: 3, C: 5 } : { A: 2, B: 5 };
+    vt(draw);
+  },
+  setDay: (v) => {
+    const [d, k, all] = v.split('|'),
+      t = +new Date(d + 'T12:00'),
+      n = new Date(t).getDay(),
+      was = planOn(t),
+      o = k === '-' ? null : elsewhere(t, k),
+      text = trade(t, k);
+    if (all) {
+      const w = (S.week = { ...S.week }),
+        there = order().find((x) => w[x] === n),
+        from = w[k];
+      if (there) delete w[there];
+      if (k !== '-') {
+        /* the session that was here takes the day this one leaves */
+        if (there && from != null) w[there] = from;
+        w[k] = n;
+      }
+      delete S.dates[d];
+      if (o) delete S.dates[iso(o)];
+    } else {
+      S.dates[d] = k;
+      if (o) S.dates[iso(o)] = was || '-';
+    }
+    S.pick = null;
+    shut();
+    vt(draw);
+    toast(all ? text.replace(/\.$/, '') + ', every week.' : text);
+  },
+  exDay: (o) => {
+    const [k, i] = sheet.v.split(':'),
+      [e, n] = S.plan[k].ex[i],
+      ex = S.plan[o].ex,
+      at = ex.findIndex((x) => x[0] === e);
+    if (at < 0) ex.push([e, n]);
+    else if (order().filter((q) => S.plan[q].ex.some((x) => x[0] === e)).length < 2)
+      return toast('This is the only session that includes it. Use Remove to take it out of your plan.');
+    else ex.splice(at, 1);
+    /* the sheet follows the exercise if it has just left the session it was opened from */
+    const home = S.plan[k].ex.findIndex((x) => x[0] === e),
+      to = home < 0 ? order().find((q) => S.plan[q].ex.some((x) => x[0] === e)) : k;
+    draw();
+    show('edit', to + ':' + S.plan[to].ex.findIndex((x) => x[0] === e));
+  },
   pt: (v) => {
     S.pt = v;
     draw();
@@ -1981,7 +2163,7 @@ const ACT = {
   fresh: () => {
     if (!S.sample) {
       cand = {
-        next: { ...blank(), plan: S.plan, unit: S.unit, days: S.days },
+        next: { ...blank(), week: S.week, pv: S.pv, plan: S.plan, unit: S.unit, days: S.days },
         title: 'Empty your log?',
         label: 'After',
       };
