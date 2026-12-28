@@ -141,13 +141,20 @@ export function create(X) {
     R = null,
     tick,
     wake,
-    from = '';
+    one = '';
   const kill = () => {
       fig?.stop();
       fig = null;
     },
     say = (clips, text) => speak(chosen(X.S.voice), clips, text);
-  const page = (title, body, foot = '', back = 'mx') => {
+  const leave = () => {
+    stopRun();
+    kill();
+    R = null;
+  };
+  /* kind is lib, move or run. A routine that has been left is not started again by going back. */
+  const page = (kind, title, body, foot = '', back = 'mx') => {
+    X.opened(kind, A.mx, leave, { lib: () => A.mlib(), move: () => A.msee(one) }[kind]);
     kill();
     pg.hidden = false;
     document.body.style.overflow = 'hidden';
@@ -203,6 +210,7 @@ export function create(X) {
     R.said = 0;
     R.last = Date.now();
     page(
+      'run',
       `${esc(R.r.n)}, ${R.i + 1} of ${R.ids.length}`,
       `<div class="field" style="padding-top:0" id="mrun"><div class="w">${stage}<h1 style="font-size:36px">${esc(m.n)}</h1><div class="row sp" style="margin-top:8px"><b style="font-size:19px">${esc(m.a)}</b><b class="n" id="mt" role="timer">${mmss(R.left)}</b></div><div class="bar" style="background:#0002"><i id="mb" style="width:100%;background:#0a0a0a"></i></div></div></div><div class="w read" style="padding-block:18px 26px">${text(m)}${nx ? `<p class="s mute">Next: ${esc(nx.n)}</p>` : ''}</div>`,
       `<div class="row"><button class="btn" data-a="mprev" aria-label="Previous move">Back</button><button class="btn grow" data-a="mpause">${R.paused ? 'Resume' : 'Pause'}</button><button class="btn p grow" data-a="mnext">${nx ? 'Next' : 'Finish'}</button></div>`,
@@ -216,6 +224,7 @@ export function create(X) {
     X.S.cardio.push({ id: Date.now().toString(36), t: Date.now(), type: R.r.k, min, rpe: null });
     X.save();
     page(
+      'run',
       esc(R.r.n),
       `<div class="field"><div class="w"><h1>Done</h1><p style="margin-top:10px;font-size:18px">${R.r.k}, ${min} ${min === 1 ? 'minute' : 'minutes'}. It is in your log.</p></div></div><div class="w" style="display:grid;gap:12px;padding-block:20px"><button class="btn p full" data-a="mx">Close</button><button class="btn full" data-a="mlib">Choose another routine</button></div>`,
     );
@@ -223,9 +232,8 @@ export function create(X) {
   };
   const A = {
     mx: () => {
-      stopRun();
-      kill();
-      R = null;
+      leave();
+      X.closed();
       pg.hidden = true;
       pg.innerHTML = '';
       document.body.style.overflow = '';
@@ -242,6 +250,7 @@ export function create(X) {
       }
       const mins = (r) => Math.round(r.m.split(' ').reduce((a, i) => a + secs(d.by[i]) + 5, 0) / 60);
       page(
+        'lib',
         'Warm-ups and mobility',
         `<div class="field" style="padding-block:4px 14px"><div class="w"><h1 class="h1s">Warm up and stretch</h1><div class="segt" style="margin-top:12px;background:#0002"><button data-a="mtab" data-v="r" aria-pressed="${lt === 'r'}">${ROUT.length} routines</button><button data-a="mtab" data-v="a" aria-pressed="${lt === 'a'}">${d.moves.length} moves</button></div></div></div>
       <div class="w" style="padding-block:6px 20px">${
@@ -282,7 +291,9 @@ export function create(X) {
       if (!list.includes(m)) list = d.moves.filter((x) => x.c === m.c);
       const i = list.indexOf(m),
         nb = (k) => list[(i + k + list.length) % list.length].id;
+      one = v;
       page(
+        'move',
         CAT[m.c],
         `<div class="field" style="padding-top:0"><div class="w">${stage}<h1 style="font-size:36px">${esc(m.n)}</h1><div class="row sp" style="margin-top:8px"><b style="font-size:19px">${esc(m.a)}</b><button class="chip sm" data-a="mslow">Slow motion</button></div></div></div><div class="w read" style="padding-block:18px 26px">${text(m)}</div>`,
         `<div class="two"><button class="btn" data-a="msee" data-v="${nb(-1)}">Previous</button><button class="btn p" data-a="msee" data-v="${nb(1)}">Next</button></div>`,

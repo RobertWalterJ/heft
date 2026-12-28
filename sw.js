@@ -1,6 +1,6 @@
 /* Heft service worker. Bump VERSION whenever a shell file changes.
    This origin is shared with other apps: only caches that start with "heft-" are ever touched. */
-const VERSION = '0.14.1';
+const VERSION = '0.14.2';
 const SHELL = 'heft-shell-' + VERSION,
   FONTS = 'heft-fonts',
   POSE = 'heft-pose-0.10.21',
@@ -11,6 +11,7 @@ const FILES = [
   'css/app.css',
   'js/app.js',
   'js/lifts.js',
+  'js/back.js',
   'js/log.js',
   'js/cards.js',
   'js/figure.js',

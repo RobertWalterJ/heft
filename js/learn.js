@@ -96,6 +96,9 @@ export function create(X) {
     wk = { l: 3, c: 2 },
     two = [] /* the figures on the page or front page that are not the single stage figure */,
     front = [],
+    gr /* the group, workout and article last opened */,
+    work,
+    less,
     trail = []; /* cards read in this sitting, for going back */
   const names = (a) => a.map((m) => M[m][0]).join(', '),
     deck = () => ids.filter((i) => area === 'all' || L[i].a === area),
@@ -109,7 +112,22 @@ export function create(X) {
       map = null;
     },
     stage = '<div class="stage"><canvas id="lc" role="img" aria-label="Moving 3D demonstration"></canvas></div>';
+  /* how to draw each page again when going back to it */
+  const again = (v) =>
+    ({
+      browse: () => A.lbrowse(),
+      group: () => A.lgroup(gr),
+      gallery: () => A.lgal(),
+      workout: () => poster(work),
+      card: () => read(trail.at(-1), 1),
+      deck: card,
+      atlas: () => A.latlas(),
+      list: () => A.llist(),
+      lesson: () => lesson(less),
+      build: () => builder(),
+    })[v];
   const page = (v, title, body, foot = '') => {
+    X.opened(v, A.lx, kill, again(v));
     kill();
     view = v;
     pg.hidden = false;
@@ -245,6 +263,7 @@ export function create(X) {
         .join('');
   const poster = (id) => {
     const w = WORKOUTS.find((x) => x.id === id);
+    work = id;
     mark('w-' + id);
     page(
       'workout',
@@ -372,6 +391,7 @@ export function create(X) {
     return `<div id="wk"><h2>Try a week</h2>${b('l', [2, 3])}${b('c', [1, 2, 3])}<div class="week" style="margin-top:14px">${WEEK.map((d, i) => `<div><b>${d}</b><span class="${w[i]?.[0] || ''}">${w[i]?.[1] || 'Rest or a walk'}</span></div>`).join('')}</div></div>`;
   };
   const lesson = (n) => {
+    less = n;
     n = +n;
     const l = LESSONS[n],
       nx = LESSONS[(n + 1) % LESSONS.length];
@@ -406,7 +426,8 @@ export function create(X) {
           )}${row('llist', '', 'Longer reads', 'Short articles on the main ideas')}${row('mlib', '', 'Warm-ups', 'Guided routines for before and after training')}</div>`,
       );
     },
-    lgroup: (g) =>
+    lgroup: (g) => {
+      gr = g;
       page(
         'group',
         GROUPS[g][0],
@@ -417,7 +438,8 @@ export function create(X) {
               `<button class="rowl" style="min-height:62px" data-a="lcard" data-v="${c.id}">${c.lift ? `<img class="th" data-th="${c.lift}" alt="">` : ''}<span class="grow"><b>${esc(c.h)}</b><br><span class="s mute">${c.s}</span></span></button>`,
           )
           .join('')}</div>`,
-      ),
+      );
+    },
     lgal: () =>
       page(
         'gallery',
@@ -481,6 +503,7 @@ export function create(X) {
     },
     lx: () => {
       kill();
+      X.closed();
       pg.hidden = true;
       pg.innerHTML = '';
       view = '';
@@ -551,6 +574,7 @@ export function create(X) {
         )
         .join('')}</div><button class="link" data-a="close">Close</button>`;
       q('sheet').showModal();
+      X.settle();
     },
     ladd2: (v) => {
       const [k, i] = v.split(':'),

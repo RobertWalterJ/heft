@@ -1,6 +1,7 @@
 /* Heft: state, training rules, screens and actions. The lifts live in lifts.js, the figure in figure.js,
    the Learn tab in learn.js, warm-ups in moves.js and the experimental rep counter in coach.js.
    log.js decides what to suggest from the log, and explains it. */
+import { backs } from './back.js';
 import {
   AREA,
   L,
@@ -1244,11 +1245,57 @@ const SH = {
     return `<h2>${esc(x.type)}, ${ds(x.t)}</h2><p>${[x.min + ' minutes', x.km && x.km + ' km', x.split && esc(x.split) + ' per 500 m', x.hr && x.hr + ' bpm average', rating(x.rpe) ? 'effort ' + x.rpe + ' of 10' : 'effort not recorded'].filter(Boolean).join(', ')}</p>${del}${X_}`;
   },
 };
+/* ---------- going back. See js/back.js. */
+/* the full pages from Learn and Warm-ups, in the order they were opened */
+const pages = [];
+/* a page that is already in the list is returned to, not added twice. again() draws it, and a page without one is not
+   returned to. leave() stops its figures and timers. */
+const opened = (kind, close, leave, again) => {
+  const top = pages.at(-1),
+    i = pages.findIndex((p) => p.kind === kind);
+  if (top) top.scroll = $('page').scrollTop;
+  if (top && top.leave !== leave) top.leave();
+  if (i >= 0) pages.length = i;
+  else if (top && !top.again) pages.pop();
+  pages.push({ kind, close, leave, again });
+  settle();
+};
+const closed = () => {
+  pages.length = 0;
+  settle();
+};
+const pageBack = async () => {
+  const top = pages.pop(),
+    to = pages.at(-1);
+  if (!to) return top.close();
+  top.leave();
+  const at = to.scroll;
+  await to.again();
+  if (pages.at(-1)?.kind === to.kind) $('page').scrollTop = at || 0;
+};
+let calOver = false; /* the calendar was opened from the sessions, so back returns there */
+const settle = backs(() => {
+  const open = [];
+  if (tab !== 'today') open.push(() => ACT.tab('today'));
+  if (tab === 'plan' && S.pv === 'w' && calOver) open.push(() => ACT.pv('s'));
+  for (const p of pages) open.push(pageBack);
+  if (S.act?.open) open.push(ACT.hide);
+  if (S.act?.open && S.act.fin) open.push(ACT.unfin);
+  if (!$('coach').hidden) open.push(coachOff);
+  if ($('sheet').open) open.push(shut);
+  return open;
+});
+/* its own Close button also turns the camera off. Before that has loaded there is only the empty screen to hide. */
+const coachOff = () => {
+  $('coach').querySelector('[data-c=x]')?.click();
+  $('coach').hidden = true;
+};
 function show(n, v) {
   sheet = { n, v };
   $('sh').innerHTML = SH[n](v);
   const d = $('sheet');
   if (!d.open) d.showModal();
+  settle();
   d.scrollTop = 0;
   fig?.stop();
   fig = null;
@@ -1343,6 +1390,7 @@ function shut() {
   if ($('sheet').open) $('sheet').close();
 }
 $('sheet').addEventListener('close', () => {
+  settle();
   sheet = null;
   fig?.stop();
   fig = null;
@@ -1356,6 +1404,7 @@ $('sheet').addEventListener('click', (e) => {
 const vt = (f) => {
   save();
   f();
+  settle();
   (document.querySelector('#run:not([hidden]) .field') || document.querySelector('#view .scr'))?.classList.add('in');
 };
 let tt;
@@ -1492,6 +1541,7 @@ const useNext = (X) => {
 const ACT = {
   tab: (v) => {
     tab = v;
+    calOver = false;
     wkOff = 0;
     vt(draw);
   },
@@ -1691,12 +1741,15 @@ const ACT = {
     const c = $('coach');
     c.hidden = false;
     c.textContent = '';
+    settle();
     const bye = () => {
       c.hidden = true;
       c.textContent = '';
+      settle();
     };
     try {
       const m = await import('./coach.js');
+      if (c.hidden) return;
       await m.open(c, {
         id: v,
         name: L[v].n,
@@ -1933,6 +1986,7 @@ const ACT = {
   },
   pv: (v) => {
     S.pv = v;
+    calOver = v === 'w';
     wkOff = 0;
     vt(draw);
   },
@@ -2191,6 +2245,7 @@ document.addEventListener('click', (e) => {
   }
   const b = e.target.closest('[data-a]');
   if (b && ACT[b.dataset.a]) ACT[b.dataset.a](b.dataset.v);
+  settle();
 });
 /* the screen lock is dropped when you leave the app: take it again on the way back */
 document.addEventListener('visibilitychange', () => {
@@ -2217,6 +2272,7 @@ addEventListener('storage', (e) => {
     S = adopt(JSON.parse(e.newValue));
     mem = e.newValue;
     draw();
+    settle();
   } catch (e2) {}
 });
 const boot = () => {
@@ -2240,6 +2296,9 @@ import('./learn.js')
       toast,
       show,
       shut,
+      opened,
+      closed,
+      settle,
       get S() {
         return S;
       },
@@ -2262,6 +2321,8 @@ import('./moves.js')
       m.create({
         esc,
         toast,
+        opened,
+        closed,
         get S() {
           return S;
         },

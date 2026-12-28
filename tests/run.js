@@ -978,6 +978,154 @@ const SUITES = {
     await ctx.close();
   },
 
+  /* the phone's back button closes one screen at a time, and never leaves the app while something is open */
+  async back(browser, check) {
+    const { ctx, page, tap, tab, saved, text } = await open(browser, check);
+    const depth = () => page.evaluate(() => history.state?.heft || 0),
+      wait = () => page.waitForTimeout(120),
+      top = () => page.innerText('#page .top b'),
+      shown = (id) => page.locator(id).isVisible(),
+      at = async (n, what) => {
+        await wait();
+        const d = await depth();
+        check(`${what}: ${n} to go back through (${d})`, d === n);
+      },
+      back = async () => {
+        await page.evaluate(() => history.back());
+        await wait();
+      },
+      on = (name) => page.locator(`nav [data-v=${name}][aria-current]`).count();
+    await at(0, 'Today');
+
+    for (const t of ['plan', 'learn', 'progress', 'more']) await tab(t);
+    await at(1, 'after visiting every tab');
+    await back();
+    check('back from a tab goes to Today', (await text('#view')).includes('Start') && page.url().startsWith(BASE));
+    await at(0, 'Today again');
+
+    /* the calendar, and a sheet over it */
+    await tab('plan');
+    await tap('pv', 'w');
+    await page.locator('#view .cal').nth(6).click();
+    await at(3, 'a day in the calendar');
+    await back();
+    check('back closes the day', !(await shown('#sheet')) && (await page.locator('#view .cal').count()) === 7);
+    await back();
+    check(
+      'then returns to the sessions',
+      (await page.locator('#view .cal').count()) === 0 && (await page.locator('#view [data-a=pt]').count()) > 0,
+    );
+    await back();
+
+    /* a sheet closed by its own button or by the browser leaves nothing behind */
+    await tap('sheet', 'cardio');
+    await at(1, 'a sheet');
+    await page.locator('#sheet [data-a=close]').click();
+    await at(0, 'a closed sheet');
+    await tap('sheet', 'cardio');
+    await page.keyboard.press('Escape');
+    await at(0, 'a sheet the browser closed');
+
+    /* pages in Learn, one at a time, returning to the same place */
+    await tab('learn');
+    await tap('lbrowse');
+    await page.locator('#page [data-a=lgroup]').nth(1).click();
+    const group = await top();
+    await page.evaluate(() => (document.querySelector('#page').scrollTop = 120));
+    const scrolled = await page.evaluate(() => document.querySelector('#page').scrollTop);
+    /* clicked in the page, because Playwright would scroll the list first */
+    await page.evaluate(() => [...document.querySelectorAll('#page [data-a=lcard]')].at(-1).click());
+    await tap('lmore');
+    await at(4, 'a card in a group');
+    await back();
+    check('back from a card returns to its group', (await top()) === group);
+    check(
+      'at the same place in the list',
+      scrolled > 0 && (await page.evaluate(() => document.querySelector('#page').scrollTop)) === scrolled,
+    );
+    await back();
+    check('then to Browse', (await top()) === 'Browse');
+    await back();
+    check('then to Learn', !(await shown('#page')) && (await page.locator('#view .hero').count()) === 1);
+    for (const [a, n] of [
+      ['lgal', 'lwork'],
+      ['ldeck', 'lnext'],
+      ['latlas', 'lsee'],
+      ['llist', 'lles'],
+      ['mlib', 'mrun'],
+    ]) {
+      await tap('lbrowse');
+      await tap(a, undefined, '#page');
+      await page.waitForFunction(() => document.querySelector('#page .top b').innerText !== 'Browse');
+      const name = await top();
+      await page.locator(`#page [data-a=${n}]`).first().click();
+      await wait();
+      await back();
+      if (a === 'ldeck') check('back from the movements returns to Browse', (await top()) === 'Browse');
+      else {
+        check(`back from ${n} returns to ${name}`, (await top()) === name);
+        await back();
+        check(`and then to Browse from ${name}`, (await top()) === 'Browse');
+      }
+      await back();
+      await at(1, 'Learn after ' + a);
+    }
+    await tap('lbrowse');
+    await tap('lgal', undefined, '#page');
+    await tap('lx');
+    await at(1, 'Learn after closing two pages at once');
+    await back();
+
+    /* a warm-up opened from Today, finished, then another chosen */
+    await tap('mrun', 'lift', '#view');
+    await page.waitForSelector('#mrun');
+    await at(1, 'a warm-up');
+    await back();
+    check('back from a warm-up goes to Today', !(await shown('#page')));
+    await tap('mrun', 'after', '#view');
+    await page.waitForSelector('#mrun');
+    for (let i = 0; i < 40 && (await page.locator('#page [data-a=mnext]').count()); i++) await tap('mnext');
+    await tap('mlib', undefined, '#page');
+    await page.waitForSelector('#page [data-a=mrun]');
+    await at(1, 'another routine after a finished one');
+    await back();
+    check('back does not start the finished routine again', !(await shown('#page')));
+
+    /* the gym: back keeps the workout */
+    await tap('start', undefined, '#view');
+    await tap('log');
+    await tap('sheet', 'more', '#run');
+    await at(2, 'a sheet at the gym');
+    await back();
+    check('back closes the sheet and stays at the gym', !(await shown('#sheet')) && (await shown('#run')));
+    await tap('end');
+    await at(2, 'the finish screen');
+    await back();
+    check('back from the finish screen returns to the workout', (await saved()).act.open && !(await saved()).act.fin);
+    await back();
+    const act = (await saved()).act;
+    check(
+      'back from the gym keeps the workout and its sets',
+      !(await shown('#run')) && act && !act.open && act.ex[0].sets.me.length === 1,
+    );
+    await at(0, 'Today with a workout in progress');
+
+    /* opened again partway through a workout */
+    await tap('resume');
+    await at(1, 'the workout again');
+    await page.reload();
+    await page.waitForSelector('#run .field');
+    await page.locator('#run .field').click({ position: { x: 4, y: 4 } });
+    await at(1, 'the workout after reopening');
+    await back();
+    check('back after reopening goes to Today', !(await shown('#run')) && (await shown('#view')));
+    await tap('resume');
+    await tap('end');
+    await tap('done');
+    await at(0, 'after finishing');
+    await ctx.close();
+  },
+
   /* the week in Plan: seeing and changing what is on which day, and Today following it */
   async calendar(browser, check) {
     for (const size of [
