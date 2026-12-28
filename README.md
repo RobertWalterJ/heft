@@ -17,9 +17,9 @@ A strength training notebook, planner and gym partner, built around training for
 - **Learn:** a front page that changes each day, with side-by-side comparisons of common slips, short questions and answers, eight finished workouts, 42 movements, a front-and-back muscle atlas and longer reads. One cue from any card can be saved to show up at the gym.
 - **Warm-ups and mobility:** eight guided routines and 361 animated moves for warming up, stretching, balance and yoga, spoken in a natural recorded voice.
 - **Rep counter (experimental):** counts reps through the camera on twelve lifts. Tracking runs on the phone and no video is stored or sent. It is not a safety check.
-- **Progress:** estimated one-rep max, weekly hard sets, body weight trend, erg tests and history.
+- **Progress:** estimated maximums with the sets behind them, sets logged each week, optional body weight, erg tests and history.
 
-Your log is stored only in the browser on your device. Settings has a backup you can copy.
+Your log is stored only in the browser on your device. Settings has a backup you can copy, and a restored backup is compared with your log before it replaces anything.
 
 ## How the repository is laid out
 
@@ -28,12 +28,13 @@ Your log is stored only in the browser on your device. Settings has a backup you
 | `index.html` | The page: markup only |
 | `css/app.css` | All styles |
 | `js/app.js` | State, training rules, screens and actions |
+| `js/log.js` | What Heft suggests from your log, and how it explains it |
 | `js/lifts.js` | The lift library and the default plan |
 | `js/cards.js` | Everything Learn says: cards, workouts, longer reads and their sources |
 | `js/figure.js` | The anatomical figure, its poses and the gym equipment |
 | `js/learn.js` | The Learn tab |
 | `js/moves.js` | Warm-up and mobility routines |
-| `js/coach.js` | The camera coach |
+| `js/coach.js` | The experimental rep counter |
 | `js/voice.js` | Speech: recorded voices, with the phone's voice as a fallback |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and install details |
 | `moves/` | The 361 recorded moves (data) |
@@ -52,7 +53,7 @@ There is no build step. The files in this repository are the app.
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000. On localhost the app loads sample training so the screens are not empty. The camera coach needs localhost or https.
+Then open http://localhost:8000. On localhost the app loads sample training so the screens are not empty. The rep counter needs localhost or https.
 
 ## Test it
 
@@ -61,13 +62,13 @@ npm install --no-save playwright && npx playwright install chromium
 node tests/run.js
 ```
 
-The tests drive the app in a phone-sized browser. They check that every screen fits without scrolling, that logging and saving work, that the atlas selects all fifteen muscles, and that the camera coach counts reps correctly on simulated movement.
+The tests drive the app in a phone-sized browser. They check that every screen fits without scrolling, that logging and saving work, that the atlas selects all fifteen muscles, and that the rep counter works on simulated movement, that suggestions match the log they came from, and that nothing is invented or lost when a log is saved, restored or upgraded.
 
 ## What to know before relying on it
 
 - The muscle shapes and exercise cues are simplified and have not been reviewed by a trainer, physiotherapist or anatomist.
-- The camera coach has been tested on simulated movement and one animated clip, not yet on people.
-- Lessons link to the research they draw on. They were written from summaries of that research.
+- The rep counter has been tested on simulated movement and one animated clip, not on a person doing these exercises.
+- Longer reads link to the research they draw on. They were written from summaries of that research.
 - This is a training aid. It is not medical advice.
 
 ## Credits and licences

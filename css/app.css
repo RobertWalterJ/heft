@@ -439,8 +439,12 @@ svg text {
 }
 #toast {
   position: fixed;
-  inset: 16px 16px auto;
+  /* above the tabs, clear of headings, and above an Undo notice if there is one */
+  inset: auto 16px calc(84px + env(safe-area-inset-bottom));
+  width: auto;
   margin: auto;
+  border: 0;
+  pointer-events: none;
   max-width: 460px;
   background: var(--ink);
   color: var(--bg);
@@ -970,7 +974,8 @@ main {
 /* install and update notices float over the page */
 #note {
   position: fixed;
-  inset: 12px 12px auto;
+  /* just above the tabs, so it never covers a heading */
+  inset: auto 12px calc(76px + env(safe-area-inset-bottom));
   z-index: 9;
   max-width: 460px;
   margin: auto;
@@ -1207,4 +1212,51 @@ main {
   .cover + .pad .rowl:last-child {
     display: none;
   }
+}
+
+/* recorded sets, one row each */
+.sets {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.sets th {
+  font-size: 14px;
+  font-weight: 600;
+}
+.sets th,
+.sets td {
+  padding: 5px 8px 5px 0;
+  text-align: left;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+.sets td:not(:first-child) {
+  font-weight: 800;
+}
+#run .field .ask {
+  margin-block: 10px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+#run .field:has(.ask) {
+  overflow: auto;
+}
+.over {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+details summary {
+  min-height: 44px;
+  align-content: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+body:has(#note) #toast {
+  bottom: calc(160px + env(safe-area-inset-bottom));
 }

@@ -674,6 +674,7 @@ export const L = {
     n: 'Pull-up',
     a: 'pull',
     q: 'bw',
+    kit: 'Pull-up bar',
     r: [5, 10],
     st: 0,
     rest: 120,
@@ -723,6 +724,7 @@ export const L = {
     n: 'Nordic curl',
     a: 'hinge',
     q: 'bw',
+    kit: 'Something to hold your feet',
     r: [4, 8],
     st: 0,
     rest: 120,
@@ -760,6 +762,15 @@ export const KIT = {
   mach: 'Machine or cable',
   bw: 'Bodyweight',
 };
+/* what you have to hand. A lift with its own kind of equipment (a pull-up bar, a kettlebell, an anchor for your feet)
+   needs that as well, so it is offered only with a full gym. */
+export const KITS = { gym: 'Full gym', db: 'Dumbbells and a bench', bw: 'No equipment' };
+export const kitOf = (l) => l.kit || KIT[l.q];
+export const hasKit = (kit, l) =>
+  !KITS[kit] || kit === 'gym' || (!l.kit && (l.q === 'bw' || (kit === 'db' && l.q === 'db')));
+/* a lift's name inside a sentence. Names of people and places keep their capitals. */
+export const lower = (n) =>
+  n.toLowerCase().replace(/\b(romanian|pallof|nordic)\b/g, (w) => w[0].toUpperCase() + w.slice(1));
 export const PLAN = () => ({
   A: {
     name: 'Barbell day',
@@ -885,6 +896,11 @@ export const relation = (a, b) => {
   if (!share) return 'other';
   return OWN_WAY.includes(a) || OWN_WAY.includes(b) ? 'similar' : 'same';
 };
+const NEED = {
+  Kettlebell: 'a kettlebell',
+  'Pull-up bar': 'a pull-up bar',
+  'Something to hold your feet': 'something to hold your feet',
+};
 /* what a swap changes, in a few words */
 export const changes = (from, to) => {
   const a = L[from],
@@ -892,7 +908,8 @@ export const changes = (from, to) => {
     out = [];
   if (['leg_press', 'chest_press'].includes(to) && a.q !== 'mach') out.push('The machine does the balancing for you');
   if (['leg_press', 'chest_press'].includes(from) && b.q !== 'mach') out.push('You balance the weight yourself');
-  if (b.q === 'bw' && a.q !== 'bw') out.push('You do not need any weights');
+  if (b.kit && b.kit !== a.kit) out.push('You will need ' + NEED[b.kit]);
+  else if (b.q === 'bw' && a.q !== 'bw') out.push('You do not need any weights');
   if (NEEDS.single[1].includes(to) && !NEEDS.single[1].includes(from)) out.push('You work one leg at a time');
   if (a.a === 'legs' && b.a === 'hinge') out.push('More work for your hips and less bending at the knees');
   if (a.a === 'hinge' && b.a === 'legs') out.push('More bending at the knees');

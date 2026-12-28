@@ -1,7 +1,7 @@
 /* The Learn tab: a front page that changes, cards and comparisons to flip through, finished workouts, the movement deck,
    the muscle atlas, a workout builder and longer reads. The words live in js/cards.js and js/lifts.js. */
 import { Figure } from './figure.js';
-import { NEEDS, DAYS, KIT, RELATION, covers, alternatives, relation, changes } from './lifts.js';
+import { NEEDS, DAYS, KITS, RELATION, covers, alternatives, relation, changes, kitOf, hasKit, lower } from './lifts.js';
 import { BY, SRC, CARDS, WORKOUTS, LESSONS, logCards } from './cards.js';
 /* name, what it does, what it does in the boat */
 const M = {
@@ -92,7 +92,7 @@ export function create(X) {
     at = 0,
     area = 'all',
     view = '',
-    B = { focus: 'row', min: 45, kit: 'gym', knee: 1, out: [] },
+    B = { focus: 'row', min: 45, kit: 'gym', sets: 3, out: [] },
     wk = { l: 3, c: 2 },
     two = [] /* the figures on the page or front page that are not the single stage figure */,
     front = [],
@@ -132,7 +132,7 @@ export function create(X) {
   const panel = () => {
     const [n, d, b] = M[mu],
       li = (i, c) => `<button class="${c}" data-a="lsee" data-v="${i}">${L[i].n}</button>`;
-    return `<p class="clamp"><b>${n}.</b> ${d} ${b}</p><div class="scroll pills" style="flex-wrap:nowrap;margin-top:8px">${ids
+    return `<p><b>${n}.</b> ${d}</p><details><summary>What ${/s$/.test(n) ? 'they do' : 'it does'} in rowing</summary><p>${b}</p></details><div class="scroll pills" style="flex-wrap:nowrap;margin-top:8px">${ids
       .filter((i) => L[i].m.includes(mu))
       .map((i) => li(i, ''))
       .join('')}${ids
@@ -144,7 +144,6 @@ export function create(X) {
     Object.keys(M)
       .map((m) => `<button class="chip" data-a="lmu" data-v="${m}" aria-pressed="${m === mu}">${M[m][0]}</button>`)
       .join('');
-  const kitOf = (l) => l.kit || KIT[l.q];
   /* the deck opens somewhere new each time, so it is worth flipping through */
   const card = () => {
     const d = deck();
@@ -169,16 +168,20 @@ export function create(X) {
     put(i);
   };
   /* ---------- cards: comparisons, questions and ideas, one at a time */
-  const day = () => Math.floor(Date.now() / 864e5),
-    hash = (t) => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7),
+  const today = () => new Date().toLocaleDateString('en-CA'),
+    /* mixed at the end, so that changing the day really does change the order */
+    hash = (t) => {
+      let h = 7;
+      for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+      h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+      return (h ^ (h >>> 13)) >>> 0;
+    },
     all = () => [...logCards(X.S, L, X.wt), ...CARDS],
     find = (id) => all().find((c) => c.id === id),
     seen = (id) => X.S.seen?.[id] || 0;
   /* least recently seen first, then an order that changes each day and each time you ask for others */
   const fresh = (list) =>
-    [...list].sort(
-      (a, b) => seen(a.id) - seen(b.id) || hash(a.id + day() + (X.S.turn || 0)) - hash(b.id + day() + (X.S.turn || 0)),
-    );
+    [...list].sort((a, b) => seen(a.id) - seen(b.id) || hash(today() + a.id) - hash(today() + b.id));
   const mark = (id) => {
     (X.S.seen ||= {})[id] = Date.now();
     X.save();
@@ -219,12 +222,12 @@ export function create(X) {
     page(
       'card',
       c.k,
-      `<div class="field" style="padding-top:2px"><div class="w"><h1 class="h1s" style="margin-bottom:8px">${esc(c.h)}</h1>${c.a ? stages(c) : `<div class="stage" style="height:min(30vh,250px)"><canvas id="lc" role="img" aria-label="${L[c.lift].n}, moving"></canvas></div>`}</div></div>
+      `<div class="field" style="padding-top:2px"><div class="w"><h1 class="h1s" style="margin-bottom:8px">${esc(c.h)}</h1>${c.a ? stages(c) : !c.lift ? '' : `<div class="stage" style="height:min(30vh,250px)"><canvas id="lc" role="img" aria-label="${L[c.lift].n}, moving"></canvas></div>`}</div></div>
       <div class="w read" id="swipe" style="padding-block:16px 24px">${c.ask ? `<div id="asks" style="display:grid;gap:8px">${c.ask.map(([t], i) => `<button class="opt" data-a="lask" data-v="${c.id}:${i}">${t}</button>`).join('')}</div><div id="askr"></div>` : ''}<div id="body"${c.ask ? ' hidden' : ''} class="read">${c.p.map((t) => `<p>${esc(t)}</p>`).join('')}${c.try ? `<div class="tryit"><h3>Something to try</h3><p>${c.try}</p></div>` : ''}${c.see ? `<button class="btn" data-a="lsee" data-v="${c.lift}">How to do it</button>` : ''}${c.go ? `<button class="btn" data-a="${c.go[0]}" data-v="${c.go[1]}">${c.go[2]}</button>` : ''}<p class="s mute"><b>${BY[c.by]}.</b>${c.src ? ' ' + c.src.map((x) => `<a style="color:inherit" target="_blank" rel="noopener" href="${SRC[x][1]}">${SRC[x][0]}</a>`).join('; ') + '.' : ''}</p></div></div>`,
       `<div class="row">${c.cue ? `<button class="btn grow" data-a="lkeep" data-v="${c.id}" aria-pressed="${saved}">${saved ? 'Saved ✓' : 'Remember this'}</button>` : ''}<button class="btn p grow" data-a="lmore">Next</button></div>`,
     );
     if (c.a) two = pair(c, pg);
-    else put(c.lift);
+    else if (c.lift) put(c.lift);
   };
   /* the next card: something not seen lately, and a different kind from the last one */
   const nextCard = () => {
@@ -291,22 +294,18 @@ export function create(X) {
   /* ---------- builder: one lift for each thing the chosen kind of day needs, then second helpings while there is time */
   const fits = (i) => {
     const l = L[i];
-    return (
-      l.st !== undefined &&
-      (B.kit === 'gym' || l.q === 'bw' || (B.kit === 'db' && l.q === 'db')) &&
-      !l.solo &&
-      !(B.knee && ['split_squat', 'goblet', 'rev_lunge', 'squat', 'nordic'].includes(i))
-    );
+    return l.st !== undefined && !l.solo && hasKit(B.kit, l);
   };
-  const cost = (i) => (3 * (L[i].rest + 45)) / 60,
+  const cost = (i) => (B.sets * (L[i].rest + 45)) / 60,
     total = (o) => Math.round(8 + o.reduce((a, x) => a + cost(x.id), 0)),
     late = ['trunk', 'brace', 'twist', 'backline'];
   const build = () => {
+    B.sets = 3;
     const out = [];
     for (const round of [0, 1])
       for (const need of DAYS[B.focus][1]) {
         const id = NEEDS[need][1].find((x) => fits(x) && !out.some((o) => o.id === x));
-        if (!id || (round && total([...out, { id }]) > B.min + 3)) continue;
+        if (!id || (round && total([...out, { id }]) > B.min)) continue;
         out.push({ id, need, why: round ? 'A second exercise, from a different angle.' : NEEDS[need][0] + '.' });
       }
     /* trunk work goes last, so it is fresh for the big lifts */
@@ -318,15 +317,7 @@ export function create(X) {
         [45, '45 min'],
         [60, '60 min'],
       ],
-      kit: [
-        ['gym', 'Full gym'],
-        ['db', 'Dumbbells'],
-        ['bw', 'No equipment'],
-      ],
-      knee: [
-        [1, 'Less knee bend'],
-        [0, 'Any leg work'],
-      ],
+      kit: Object.entries(KITS),
     },
     now = (k) => CY[k].find((o) => String(o[0]) === String(B[k]))[1];
   const builder = () => {
@@ -336,7 +327,7 @@ export function create(X) {
     page(
       'build',
       'Build a workout',
-      `<div class="field" style="padding-block:4px 14px"><div class="w"><h1 class="h1s">${DAYS[B.focus][0]}</h1><p class="b" style="margin-top:6px">About ${total(B.out)} minutes with a warm-up</p><div class="scroll" style="margin-top:10px">${Object.entries(
+      `<div class="field" style="padding-block:4px 14px"><div class="w"><h1 class="h1s">${DAYS[B.focus][0]}</h1><p class="b" style="margin-top:6px">About ${total(B.out)} minutes with a warm-up, ${B.sets} sets of each</p><div class="scroll" style="margin-top:10px">${Object.entries(
         DAYS,
       )
         .map(
@@ -349,13 +340,13 @@ export function create(X) {
             `<button class="chip sm" data-a="lcy" data-v="${k}" aria-label="${now(k)}. Tap to change">${now(k)} ▾</button>`,
         )
         .join('')}</div></div></div>
-    <div class="w" style="padding-block:6px 14px"><div>${B.out.map((x, i) => `<div class="rowl" style="min-height:52px"><button class="row grow" data-a="how" data-v="${x.id}"><img class="th" data-th="${x.id}" alt=""><span><b>${L[x.id].n}</b><br><span class="s mute">${x.why}</span></span></button><button class="link" data-a="lswap" data-v="${i}" aria-label="Swap ${L[x.id].n}">Swap</button></div>`).join('')}</div>
+    <div class="w" style="padding-block:6px 14px">${total(B.out) > B.min ? `<div class="over" role="status"><p><b>This is longer than the ${B.min} minutes you chose.</b> You can make it shorter, or use it as it is.</p><div class="row wrap">${B.sets > 2 ? '<button class="chip sm" data-a="lcut" data-v="sets">Two sets of each</button>' : ''}${B.out.length > 1 ? `<button class="chip sm" data-a="lcut" data-v="last">Leave out the ${lower(L[B.out.at(-1).id].n)}</button>` : ''}</div></div>` : ''}<div>${B.out.map((x, i) => `<div class="rowl" style="min-height:52px"><button class="row grow" data-a="how" data-v="${x.id}"><img class="th" data-th="${x.id}" alt=""><span><b>${L[x.id].n}</b><br><span class="s mute">${x.why}</span></span></button><button class="link" data-a="lswap" data-v="${i}" aria-label="Swap ${L[x.id].n}">Swap</button></div>`).join('')}</div>
     <div class="row wrap" style="gap:6px;margin-top:10px"><b class="s">${met === cov.length ? 'Includes all ' + cov.length : 'Includes ' + met + ' of ' + cov.length}</b>${cov.map((c) => `<span class="need${c.met ? ' ok' : ''}">${c.met ? '' : 'Missing: '}${c.label}</span>`).join('')}</div>
-    ${met < cov.length ? '<p class="s mute" style="margin-top:8px">Heft has no exercise that fits the missing parts with the choices you have made. Allowing more equipment or more leg work will usually solve this.</p>' : ''}</div>`,
+    ${met < cov.length ? `<p class="s mute" style="margin-top:8px">${B.kit === 'gym' ? 'The missing parts would add to the time.' : 'With this equipment, Heft may have no exercise for the missing parts. A full gym gives you more choice.'}</p>` : ''}</div>`,
       `<button class="btn p full" data-a="luse">Use this workout</button>`,
     );
   };
-  /* ---------- week and lessons */
+  /* ---------- week and longer reads */
   const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const week = () => {
     const w = {},
@@ -386,7 +377,7 @@ export function create(X) {
       nx = LESSONS[(n + 1) % LESSONS.length];
     page(
       'lesson',
-      'Lesson',
+      'Longer read',
       `<div class="field" style="padding-top:4px"><div class="w"><h1>${l.t}</h1><p style="margin-top:8px">${l.s}</p></div></div><div class="w read" style="padding-block:20px 28px">${l.b}${l.week ? week() : ''}${l.b2 || ''}${l.go ? `<button class="btn" data-a="l${l.go[0]}">${l.go[1]}</button>` : ''}${l.by ? `<p class="s mute"><b>${BY[l.by]}.</b></p>` : ''}${l.src ? `<p class="s mute">Sources: ${l.src.map((s) => `<a style="color:inherit" target="_blank" rel="noopener" href="${SRC[s][1]}">${SRC[s][0]}</a>`).join('; ')}</p>` : ''}</div>`,
       `<button class="btn full" data-a="lles" data-v="${(n + 1) % LESSONS.length}">Next: ${nx.t}</button>`,
     );
@@ -423,7 +414,7 @@ export function create(X) {
           .filter((c) => c.g === g)
           .map(
             (c) =>
-              `<button class="rowl" style="min-height:62px" data-a="lcard" data-v="${c.id}"><img class="th" data-th="${c.lift}" alt=""><span class="grow"><b>${esc(c.h)}</b><br><span class="s mute">${c.s}</span></span></button>`,
+              `<button class="rowl" style="min-height:62px" data-a="lcard" data-v="${c.id}">${c.lift ? `<img class="th" data-th="${c.lift}" alt="">` : ''}<span class="grow"><b>${esc(c.h)}</b><br><span class="s mute">${c.s}</span></span></button>`,
           )
           .join('')}</div>`,
       ),
@@ -444,9 +435,12 @@ export function create(X) {
     },
     /* show different things on the front page */
     lother: () => {
-      X.S.turn = (X.S.turn || 0) + 1;
-      X.save();
+      cover(true);
       X.draw();
+    },
+    lplan: () => {
+      A.lx();
+      X.go('plan');
     },
     lask: (v) => {
       const [id, i] = v.split(':'),
@@ -474,21 +468,8 @@ export function create(X) {
     },
     /* use a finished workout next. Your regular days are untouched, and it can be undone. */
     ltake: (v) => {
-      const w = WORKOUTS.find((x) => x.id === v),
-        before = { X: X.S.plan.X, pick: X.S.pick };
-      X.S.plan.X = { name: w.t, who: 'Chosen from the workouts in Learn', type: w.type, ex: w.ex.map((e) => [...e]) };
-      X.S.pick = 'X';
-      kill();
-      pg.hidden = true;
-      pg.innerHTML = '';
-      document.body.style.overflow = '';
-      X.go('today');
-      X.bar('This is now your next session', 'Undo', () => {
-        if (before.X) X.S.plan.X = before.X;
-        else delete X.S.plan.X;
-        X.S.pick = before.pick;
-        X.draw();
-      });
+      const w = WORKOUTS.find((x) => x.id === v);
+      X.useNext({ name: w.t, who: 'Chosen from the workouts in Learn', type: w.type, ex: w.ex.map((e) => [...e]) });
     },
     latlas: () => {
       page(
@@ -543,7 +524,7 @@ export function create(X) {
     llist: () =>
       page(
         'list',
-        'Lessons',
+        'Longer reads',
         `<div class="w" style="padding-block:4px 20px">${LESSONS.map((l, i) => `<button class="rowl" style="min-height:58px" data-a="lles" data-v="${i}"><span><b>${l.t}</b><br><span class="s mute">${l.s}</span></span></button>`).join('')}</div>`,
       ),
     lcy: (v) => {
@@ -586,7 +567,7 @@ export function create(X) {
     },
     lb: (v) => {
       const [k, x] = v.split(':');
-      B[k] = k === 'min' || k === 'knee' ? +x : x;
+      B[k] = k === 'min' ? +x : x;
       build();
       builder();
     },
@@ -601,20 +582,19 @@ export function create(X) {
     },
     luse: () => {
       if (!B.out.length) return;
-      const name = DAYS[B.focus][0].toLowerCase();
-      X.S.plan.X = {
-        name: 'My ' + name,
+      X.useNext({
+        name: 'My ' + DAYS[B.focus][0].toLowerCase(),
         who: 'Built by you',
         type: B.focus,
-        ex: B.out.map((x) => [x.id, 3]),
-      };
-      X.S.pick = 'X';
-      kill();
-      pg.hidden = true;
-      pg.innerHTML = '';
-      document.body.style.overflow = '';
-      X.go('today');
-      toast('Your workout is ready on the Today screen');
+        kit: B.kit,
+        ex: B.out.map((x) => [x.id, B.sets]),
+      });
+    },
+    /* make a built workout shorter, one choice at a time */
+    lcut: (v) => {
+      if (v === 'sets') B.sets = 2;
+      else B.out.pop();
+      builder();
     },
     lles: lesson,
     lwk: (v) => {
@@ -644,18 +624,56 @@ export function create(X) {
     }
   };
   /* ---------- the front page: one big thing, one workout, two short reads */
-  const cover = () => {
-    const list = fresh(all()),
+  /* what is showing is remembered, so it is still there when you come back from reading. It changes on a new day, when you
+     ask for something else, or when a card no longer applies (your log has moved on). Each place remembers what it showed
+     lately and goes through everything else before repeating. */
+  const mainly = (c) => !!((c.a && !c.ask) || c.see || c.g === 'rowing'),
+    /* a card from your log is tied to its wording, so an old observation cannot stay up under the same name */
+    stamp = (c) => (c.g === 'log' ? c.id + '|' + c.h : c.id);
+  const cover = (change) => {
+    const S = X.S,
+      cards = all(),
+      works = WORKOUTS.map((w) => ({ ...w, id: 'w-' + w.id })),
       next = X.nextLifts(),
-      turn = (day() + (X.S.turn || 0)) % 3;
-    const big = list.filter((c) => (turn < 2 ? c.a && !c.ask : c.see || c.g === 'rowing'));
-    /* among things not seen lately, prefer one about a lift in the next session */
-    const top = big.find((c) => next.includes(c.lift) && !seen(c.id)) || big[0] || list[0];
-    const rest = list.filter((c) => c !== top && !(c.a && !c.ask));
-    const first = rest.find((c) => c.g === 'log') || rest[0],
-      second = rest.find((c) => c !== first && c.g !== first.g) || rest[1];
-    const work = fresh(WORKOUTS.map((w) => ({ ...w, id: 'w-' + w.id })))[0];
-    return { top, first, second, work: WORKOUTS.find((w) => 'w-' + w.id === work.id) };
+      was = S.cover || {},
+      past = was.past || {},
+      old = was.ids || {},
+      turn = change || was.day !== today(),
+      ids = {},
+      out = {};
+    const taken = (c) => Object.values(out).some((o) => o?.id === c.id);
+    const choose = (place, pool, liked) => {
+      const kept = pool.find((c) => stamp(c) === old[place] && !taken(c));
+      if (kept && !turn) out[place] = kept;
+      else {
+        const seenAt = past[place] || [],
+          /* not on the page you are leaving, if there is anything else */
+          free = pool.filter((c) => !taken(c)),
+          other = free.filter((c) => !Object.values(old).includes(stamp(c))),
+          n = seenAt.length;
+        out[place] = (other.length ? other : free)
+          .map((c) => ({ c, last: seenAt.lastIndexOf(stamp(c)), like: n % 3 === 0 && liked?.(c) ? 0 : 1 }))
+          .sort(
+            (a, b) =>
+              a.last - b.last ||
+              a.like - b.like ||
+              !!seen(a.c.id) - !!seen(b.c.id) ||
+              hash(today() + n + a.c.id) - hash(today() + n + b.c.id),
+          )[0]?.c;
+        if (out[place]) past[place] = [...seenAt.filter((x) => x !== stamp(out[place])), stamp(out[place])].slice(-30);
+      }
+      if (out[place]) ids[place] = stamp(out[place]);
+    };
+    const short = cards.filter((c) => !(c.a && !c.ask));
+    choose('top', cards.filter(mainly), (c) => next.includes(c.lift));
+    choose('first', short, (c) => c.g === 'log' || next.includes(c.lift));
+    choose(
+      'second',
+      short.filter((c) => c.g !== out.first?.g || short.every((x) => x.g === out.first?.g)),
+    );
+    choose('work', works);
+    S.cover = { day: today(), ids, past };
+    return { ...out, work: WORKOUTS.find((w) => 'w-' + w.id === out.work.id) };
   };
   let shown;
   return {
@@ -667,7 +685,7 @@ export function create(X) {
           `<button class="rowl" data-a="lcard" data-v="${c.id}"><b class="two-lines">${esc(c.h)}</b></button>`;
       return `<div class="scr"><div class="field cover"><div class="w"><div class="row sp"><h1 class="h1s">Learn</h1><div class="row"><button class="chip sm" data-a="lother">Something else</button><button class="chip sm" data-a="lbrowse" aria-pressed="true">Browse</button></div></div>
       <button class="hero" data-a="lcard" data-v="${top.id}" aria-label="${esc(top.h)}">${top.a ? stages(top) : `<div class="duo one"><figure><canvas></canvas></figure></div>`}<span class="s b">${top.k}</span><h2>${esc(top.h)}</h2></button><button class="btn k full" data-a="lcard" data-v="${top.id}">${top.a ? 'Compare them' : 'Find out'}</button></div></div>
-      <div class="pad"><button class="wk-card" data-a="lwork" data-v="${work.id}"><span class="poster sm">${thumbs(work)}</span><span><b>${work.t}</b><br><span class="s mute">${mins(work)} minutes, ${work.ex.length} exercises</span></span></button>${row(first)}${row(second)}</div></div>`;
+      <div class="pad"><button class="wk-card" data-a="lwork" data-v="${work.id}"><span class="poster sm">${thumbs(work)}</span><span><b>${work.t}</b><br><span class="s mute">${mins(work)} minutes, ${work.ex.length} exercises</span></span></button>${first ? row(first) : ''}${second ? row(second) : ''}</div></div>`;
     },
     mount: () => {
       front.forEach((f) => f.stop());

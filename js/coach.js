@@ -1,4 +1,4 @@
-/* Camera coach. MediaPipe Pose Landmarker finds 33 body points in each frame, on the phone. Nothing is recorded or sent anywhere.
+/* The experimental rep counter. MediaPipe Pose Landmarker finds 33 body points in each frame, on the phone. Nothing is recorded or sent anywhere.
    Judge turns joint positions into reps and short cues. It takes plain points, so it can be tested without a camera. */
 import { Figure } from './figure.js';
 import { speak, hush, clip } from './voice.js';
@@ -254,7 +254,7 @@ function joints(W) {
   }
   return o;
 }
-export async function open(root, { id, name, voice, onUse, onClose }) {
+export async function open(root, { id, name, voice, note, onUse, onClose }) {
   const w = WATCH[id];
   let face = 'environment',
     stream,
@@ -267,7 +267,7 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
     last = -1,
     wake;
   root.innerHTML = `<div class="cam"><video id="cv" playsinline muted></video><canvas id="co"></canvas><div class="ct"><button class="chip" data-c="x">Close</button><button class="chip" data-c="flip">Flip camera</button></div><div class="cm"><canvas id="cf"></canvas></div><div class="cb"><div class="big" id="cn">${w.hold ? '0:00' : '0'}</div><p id="cq">The camera is getting ready. The first time you use it, Heft downloads about 16 MB.</p></div></div>
-  <div class="cd"><h2></h2><p class="s mute">Stand your phone at about hip height, two or three metres to one side of you, so that your whole body is in the picture. ${w.see}</p><div class="row"><button class="btn" data-c="again">Restart</button><button class="btn p grow" data-c="use">${w.hold ? 'Use this time' : 'Use this count'}</button></div><p class="s mute">The video never leaves your phone and is not saved. This is an experiment, so expect some mistakes, and do not rely on it to tell you whether a lift is safe.</p></div>`;
+  <div class="cd"><h2></h2><p class="s mute">Stand your phone at about hip height, two or three metres to one side of you, so that your whole body is in the picture. ${w.see}</p><div class="row"><button class="btn" data-c="again">Restart</button><button class="btn p grow" data-c="use">${w.hold ? 'Use this time' : 'Use this count'}</button></div><p class="s mute">The video never leaves your phone and is not saved. ${note || 'This is an experiment. Check the count before saving.'} It cannot tell you whether a lift is safe.</p></div>`;
   root.querySelector('h2').textContent = name;
   const q = (i) => root.querySelector('#' + i),
     vid = q('cv'),

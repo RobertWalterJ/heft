@@ -213,7 +213,7 @@ export function create(X) {
   const done = () => {
     stopRun();
     const min = Math.max(1, Math.round((Date.now() - R.t) / 6e4));
-    X.S.cardio.push({ id: Date.now().toString(36), t: Date.now(), type: R.r.k, min, rpe: 2 });
+    X.S.cardio.push({ id: Date.now().toString(36), t: Date.now(), type: R.r.k, min, rpe: null });
     X.save();
     page(
       esc(R.r.n),

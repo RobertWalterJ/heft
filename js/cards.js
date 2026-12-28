@@ -1,3 +1,5 @@
+import { say, longDate, effort } from './log.js';
+
 /* Everything Learn teaches, apart from the lifts themselves (js/lifts.js).
    by says what kind of statement a card makes: research (a cited study), coaching (a usual way of teaching it),
    heft (a rule this app chose) or log (something you recorded). Keep that honest: a coaching habit is not a finding. */
@@ -27,10 +29,15 @@ export const SRC = {
   ],
   lawton: ['Lawton and colleagues, 2011, a review of strength in rowers', 'https://pubmed.ncbi.nlm.nih.gov/21510717/'],
   hex: ['Swinton and colleagues, 2011, a study of 19 powerlifters', 'https://pubmed.ncbi.nlm.nih.gov/21659894/'],
+  restreview: [
+    'A review of how resistance training variables are chosen, 2022',
+    'https://pmc.ncbi.nlm.nih.gov/articles/PMC9458289/',
+  ],
+  rate: ['Concept2 on stroke rate', 'https://www.concept2.com/blog/rowing-stroke-rate-explained'],
   damper: ['Concept2 on damper setting and drag factor', 'https://www.concept2.com/training/articles/damper-setting'],
   stroke: ['Concept2 on rowing technique', 'https://www.concept2.com/technique'],
   def: ['Murphy and Koehler, 2022, a review of lifting while eating less', 'https://pubmed.ncbi.nlm.nih.gov/34623696/'],
-  reds: ['International Olympic Committee consensus statement, 2023', 'https://pubmed.ncbi.nlm.nih.gov/37752011/'],
+  reds: ['International Olympic Committee consensus statement, 2023', 'https://bjsm.bmj.com/content/57/17/1073'],
   can: ['Canadian 24-Hour Movement Guidelines, adults', 'https://csepguidelines.ca/adults-18-64/'],
 };
 
@@ -238,11 +245,12 @@ export const CARDS = [
     s: 'What your muscles do while you wait',
     lift: 'squat',
     by: 'coaching',
+    src: ['restreview'],
     p: [
       'It can feel strange to stand beside a loaded bar doing nothing. If you came to the gym to work, three minutes of waiting seems like a poor use of time.',
-      'A hard set uses up energy stored in the muscle and leaves you temporarily weaker. Most of that ability returns within a few minutes. If you start again too soon, you will manage fewer repetitions or need a lighter weight, and the sets that follow will ask less of your muscles than they could have.',
-      'Large lifts such as squats and deadlifts involve more muscle, so they need longer rests. Smaller exercises recover more quickly, which is why Heft gives them shorter timers.',
-      'Treat the timer as a suggestion. If it ends and you are still breathing hard, take another minute.',
+      'A demanding set can make it harder to repeat the same effort straight away. Rest gives you time to recover, so that you can do the next set with a similar weight and a similar number of repetitions.',
+      'How long that takes depends on the exercise, the set and the person. Coaches usually allow longer rests after heavy lifts that use a lot of muscle, and shorter ones after smaller exercises.',
+      'The exact times in Heft are our own choice. Heft allows three minutes for this exercise. Adjust the timer if you need to.',
     ],
     cue: 'Rest until you feel ready to repeat the last set.',
   },
@@ -266,15 +274,15 @@ export const CARDS = [
     g: 'training',
     k: 'A question about training',
     h: 'How well can you judge how many reps you had left?',
-    s: 'Most people have slightly more than they think',
+    s: 'What happened when researchers checked',
     lift: 'leg_press',
     by: 'research',
     src: ['left'],
     p: [
       'After each set, Heft asks how many more repetitions you could have done. It is a useful question, but you can only answer it with an estimate, so it is worth knowing how good those estimates tend to be.',
-      'Researchers have tested this by asking people to predict how many repetitions they could complete and then having them continue until they had to stop. On average, people guessed about one too few. They had slightly more left than they believed.',
-      'The guesses improved as people came closer to their limit. More surprisingly, experienced lifters were not clearly better at it than beginners.',
-      'So if you finish a set thinking you had one repetition left, the truth may well have been two.',
+      'Researchers have tested this by asking people to predict how many repetitions they could complete and then having them continue until they had to stop. People underestimated by about one rep on average. Individual estimates varied.',
+      'The predictions were better when people were closer to their limit. Experienced lifters were not clearly better at it than beginners.',
+      'An average cannot tell you how far out any one of your own answers is, so there is no need to correct for it. Record your own best estimate.',
     ],
   },
   {
@@ -303,8 +311,8 @@ export const CARDS = [
     src: ['reps'],
     p: [
       'The number in your Progress chart is an estimate of the heaviest weight you could lift once. You have not lifted it, and you do not need to.',
-      'Heft calculates it from sets you have logged. It takes the weight and adds one thirtieth for every repetition, so ten repetitions with 90 lb suggests a maximum of about 120 lb. This is a widely used formula, and it allows us to compare a set of five with a set of ten.',
-      'It is better at showing direction than at giving an exact figure. If the line rises over several weeks, you are very probably getting stronger. Be careful about comparing one exercise with another, however, because people can do many more repetitions close to their maximum on some lifts than on others.',
+      'Heft calculates it from sets you have logged. It takes the weight and adds one thirtieth for every repetition, so ten repetitions with 90 lb suggests a maximum of about 120 lb. This is known as the Epley formula. In Progress, you can see which set each estimate came from.',
+      'Compare the same exercise at a similar effort. Stopping earlier can lower the estimate even if your strength hasn’t changed. Be careful about comparing one exercise with another too, because people can do many more repetitions close to their maximum on some lifts than on others.',
     ],
   },
   {
@@ -364,9 +372,9 @@ export const CARDS = [
     src: ['conc'],
     p: [
       'Lifters have worried for decades that endurance training interferes with getting stronger. If you want to row well and lift well, it would be an awkward problem to have.',
-      'A review published in 2022 brought together 43 studies that compared people who only lifted with people who did both. Adding endurance training did not reduce how much strength or muscle they gained.',
-      'There was one exception. Gains in explosive strength, the ability to produce force very quickly, were somewhat smaller, particularly when both kinds of training were done in the same session.',
-      'For most of the year, then, you can do both without worry. If you are working on sprints, starts or jumps, it may be worth giving that work a session of its own.',
+      'A review published in 2022 brought together 43 studies that compared people who only lifted with people who did both. Across those studies, researchers found no clear difference in gains in maximum strength or muscle size.',
+      'Explosive strength, the ability to produce force very quickly, improved a little less, especially when both types of training took place in one session.',
+      'So there is no need to choose between them. If you are working on sprints, starts or jumps, it may be worth giving that work a session of its own.',
     ],
   },
   {
@@ -422,10 +430,11 @@ export const CARDS = [
     s: 'The difference between how often and how hard',
     lift: 'erg',
     by: 'coaching',
+    src: ['rate'],
     p: [
       'Your stroke rate is the number of strokes you take each minute. Because a higher number looks busier, it is natural to think of 20 strokes a minute as gentle and 30 as hard.',
-      'The rate only tells you how often you row. It says nothing about how hard you push each time. Twenty light strokes a minute can be a relaxing way to warm up. Twenty strokes with a powerful leg drive can be among the most demanding work you do on the machine.',
-      'It helps to think of rate and pressure as two separate controls. For an easy session, turn down both. To build strength on the rowing machine, keep the rate low and push hard, which gives you time to apply force properly on every stroke.',
+      'Stroke rate tells you how often you take a stroke. It doesn’t tell you how hard you push. Twenty light strokes a minute can be a relaxing way to warm up. Twenty strokes with a powerful leg drive can be among the most demanding work you do on the machine.',
+      'It helps to think of rate and pressure as two separate controls. You can raise or lower either one while the other stays the same.',
     ],
   },
   {
@@ -452,9 +461,9 @@ export const CARDS = [
     by: 'research',
     src: ['reds', 'def'],
     p: [
-      'Yes, and it happens to people with excellent intentions. You decide to get fitter and lose weight at the same time, so you train more and eat less. For a while, both seem to be working.',
+      'It can, and it happens to people with excellent intentions. You decide to get fitter and lose weight at the same time, so you train more and eat less. For a while, both seem to be working.',
       'Your body needs energy for training, and it also needs energy for everything else it does, including repairing itself. If there is not enough for both, something has to give. A panel convened by the International Olympic Committee has described how a long period of eating too little for the training you do can reduce endurance and power and can affect your health. It happens to men as well as women.',
-      'If you want to lose weight, lose it slowly enough that you can still train well. If you feel worn out for weeks, are often ill or find yourself getting weaker, eat more. If that does not help, speak with a doctor or a dietitian.',
+      'If you want to lose weight, lose it slowly enough that you can still train well. Your weight alone cannot tell you whether you are eating enough. Feeling worn out for weeks can have many causes, and food is only one of them. If it goes on, speak with a doctor.',
     ],
   },
   {
@@ -704,7 +713,7 @@ export const LESSONS = [
     s: 'How to fit both into one week',
     src: ['conc', 'can'],
     week: 1,
-    b: '<p>If you row and lift, you may wonder whether one gets in the way of the other. The evidence is reassuring. A review of 43 studies found that people who added endurance training to their lifting gained just as much strength and muscle as people who only lifted. The exception was explosive strength, which improved a little less, especially when both were done in the same session.</p><p>The harder question is a practical one: how do you arrange a week so that you are not always tired? Try some combinations below.</p>',
+    b: '<p>If you row and lift, you may wonder whether one gets in the way of the other. Across 43 studies, researchers found no clear difference in gains in maximum strength or muscle size. Explosive strength improved a little less, especially when both types of training took place in one session.</p><p>The harder question is a practical one: how do you arrange a week so that you are not always tired? Try some combinations below.</p>',
     b2: '<h2>Some habits that help</h2><p class="s mute">These come from coaching practice rather than from the review.</p><ul><li><b>Keep most of your cardio easy.</b> You should be able to hold a conversation. Easy work builds endurance without leaving you too tired to lift.</li><li><b>Begin with one hard row a week.</b> You can add another later if you are recovering well.</li><li><b>If you do both on the same day,</b> start with whichever matters more to you.</li><li><b>Allow a day between heavy leg work and a rowing test,</b> so that you find out how fast you are and not how tired you are.</li></ul><p>For general health, Canadian guidelines suggest that adults aim for 150 minutes of moderate to vigorous activity each week, with muscle-strengthening work at least twice.</p>',
   },
   {
@@ -724,7 +733,7 @@ export const LESSONS = [
     t: 'Eating for training',
     s: 'Including how to lose weight sensibly',
     src: ['reds', 'def'],
-    b: '<p>Food does two jobs when you train. It provides the energy to do the work, and it supplies what your body needs to recover and adapt afterwards. If you neglect it, you can train very hard and have surprisingly little to show for it.</p><h2>On an ordinary day</h2><p>Eat regular meals that include some protein and some carbohydrate. Try not to arrive at a hard session hungry, and eat something afterwards, particularly if you are training again the next day. Drink enough to replace what you lose in sweat.</p><h2>If you want to lose weight</h2><p>Take your time. In a review of studies, people who lifted weights while eating less continued to get stronger, but they built less muscle than people who were eating enough. The larger the shortfall, the greater the cost.</p><p>Continue lifting while you lose weight, because it helps you to keep the muscle you have. Eat a little less on your easier days, and eat properly before your hard ones. Your weight will move up and down from day to day, so pay attention to the direction over several weeks.</p><h2>When you have gone too far</h2><p>Feeling tired for weeks, becoming weaker, falling ill often and sleeping badly are all signs that you may not be eating enough. This can harm both your health and your performance, whether you are a man or a woman. Eat more, and if things do not improve, see a doctor or a dietitian who works with athletes.</p>',
+    b: '<p>Food does two jobs when you train. It provides the energy to do the work, and it supplies what your body needs to recover and adapt afterwards. If you neglect it, you can train very hard and have surprisingly little to show for it.</p><h2>On an ordinary day</h2><p>Eat regular meals that include some protein and some carbohydrate. Try not to arrive at a hard session hungry, and eat something afterwards, particularly if you are training again the next day. Drink enough to replace what you lose in sweat.</p><h2>If you want to lose weight</h2><p>Take your time. In a review of studies, people who lifted weights while eating less continued to get stronger, but they built less muscle than people who were eating enough. The larger the shortfall, the greater the cost.</p><p>Continue lifting while you lose weight, because it helps you to keep the muscle you have. Eat a little less on your easier days, and eat properly before your hard ones. Your weight will move up and down from day to day, so pay attention to the direction over several weeks.</p><h2>When something seems wrong</h2><p>Eating too little for a long time can harm both your health and your performance, whether you are a man or a woman. It is hard to recognize from the outside. A change in weight cannot show it, and tiredness, frequent illness and poor sleep can all have other causes. If any of these continue, see a doctor or a dietitian who works with athletes instead of trying to work out the reason alone.</p>',
   },
   {
     t: 'Warming up',
@@ -736,13 +745,13 @@ export const LESSONS = [
     t: 'If your knee hurts',
     s: 'What to do during a workout, and afterwards',
     by: 'coaching',
-    b: '<p>A knee can hurt for many different reasons, and an app cannot tell you which one applies to you. There are, however, some sensible things that you can do at the time.</p><h2>During the exercise</h2><ol><li><b>Stop the set.</b> There is nothing to be gained by finishing it.</li><li><b>Check how you are set up.</b> Look at the seat, the box, the position of your feet and the weight.</li><li><b>Change to something comfortable</b> that you already know well, or leave your legs alone for the day.</li></ol><p>Do not train through pain that is sharp or getting worse.</p><h2>When you come back to it</h2><p>Start with a light weight and pay attention to how the knee feels that evening and the next morning, as well as during the exercise. If you flag your knee in Heft, it will remind you the next time that exercise comes up.</p><h2>When to have it examined</h2><p>See a physiotherapist or a doctor if the pain keeps returning. Go promptly if the knee locks, gives way, swells badly or will not take your weight.</p>',
+    b: '<p>A knee can hurt for many different reasons, and an app cannot tell you which one applies to you. There are, however, some sensible things that you can do at the time.</p><h2>During the exercise</h2><ol><li><b>Stop the set.</b> There is nothing to be gained by finishing it.</li><li><b>Check how you are set up.</b> Look at the seat, the box, the position of your feet and the weight.</li><li><b>Change to something comfortable</b> that you already know well, or leave your legs alone for the day.</li></ol><p>Do not train through pain that is sharp or getting worse.</p><h2>When you come back to it</h2><p>Start with a light weight and pay attention to how the knee feels that evening and the next morning, as well as during the exercise. If you report your knee in Heft, it will show you that report before every session with this exercise, and will not suggest a weight, until you say that something has changed.</p><h2>When to have it examined</h2><p>See a physiotherapist or a doctor if the pain keeps returning. Go promptly if the knee locks, gives way, swells badly or will not take your weight.</p>',
   },
   {
     t: 'How Heft chooses your weights',
     s: 'The rules behind the numbers',
     by: 'heft',
-    b: '<p>Every suggestion in Heft comes from a small set of rules, and you should know what they are. They are sensible, but they are our own choices. Nobody has shown that they are better than every alternative, and you can change any weight whenever you like.</p><ul><li><b>If you reach the top of the range on every set,</b> the weight goes up by one step. If you told Heft that you had nothing left, it stays the same.</li><li><b>If you are inside the range,</b> Heft asks for one more repetition.</li><li><b>If you fall short of the range twice in a row,</b> it suggests reducing the weight by about 10%.</li><li><b>If you have not done the exercise for three weeks,</b> it also suggests about 10% less, so that you can ease back in.</li><li><b>If you flagged your knee,</b> it keeps the weight the same and reminds you to be careful.</li></ul><p>The number of reps you had left is used only when you enter it. If you leave it blank, Heft does not guess.</p><p>The muscles shown for each exercise are the ones it is generally known to train. Heft is not measuring yours.</p>',
+    b: '<p>Every suggestion in Heft comes from a small set of rules, and you should know what they are. They are sensible, but they are our own choices. Nobody has shown that they are better than every alternative, and you can change any weight whenever you like.</p><ul><li><b>If you reach the top of the range in every set,</b> the weight goes up by one step. If you told Heft that you couldn’t do another rep on any of those sets, it stays the same.</li><li><b>If you are inside the range,</b> Heft takes your lowest set and adds one repetition. That becomes the target for each set.</li><li><b>If you fall short of the range in two sessions in a row,</b> it suggests about 10% less weight.</li><li><b>If you have not done the exercise for three weeks,</b> it also suggests about 10% less, so that you can ease back in.</li></ul><h2>When it leaves the choice to you</h2><p>Sometimes your log does not show which sets were your main ones. You may have used several weights, stopped early, changed exercise partway through or done the same exercise twice. Heft then shows you what you did and asks you to choose. It does the same while you have an open knee report.</p><h2>What it does with your answers</h2><p>The number of reps you had left is used only when you enter it. If you leave it blank, Heft goes by the reps you completed and tells you so. The only answer that changes a target is zero.</p><p>The muscles shown for each exercise are the ones it is generally known to train. Heft is not measuring yours.</p>',
   },
   {
     t: 'Rest and sleep',
@@ -752,85 +761,91 @@ export const LESSONS = [
   },
 ];
 
-/* cards made from your own log. They describe what was recorded and never guess at the cause. */
+/* cards made from your own log. They give the date and what was recorded, and never guess at the cause.
+   Sample training is never used. */
 export function logCards(S, L, wt) {
   const out = [],
     DAY = 864e5,
-    mine = S.log.filter((s) => s.who.includes('me')).sort((a, b) => b.t - a.t);
-  const last = mine
-    .slice(0, 3)
-    .flatMap((s) => s.ex)
-    .find((x) => {
-      const q = x.sets.me || [];
-      return q.length >= 3 && !L[x.id].u && q.every((v) => v.w === q[0].w) && q[0].r - q.at(-1).r >= 3;
-    });
-  if (last) {
-    const q = last.sets.me,
-      name = L[last.id].n.toLowerCase();
+    own = (x) => !x.sample && !(S.sample && /^s\d{1,2}$/.test(x.id)),
+    mine = S.log.filter((s) => own(s) && s.ex.some((x) => x.sets.me?.length)).sort((a, b) => b.t - a.t),
+    latest = mine[0],
+    k = 'From your log',
+    fresh = (t) => Date.now() - t < 21 * DAY;
+  if (!latest) return out;
+  /* only the latest session, so a newer one always replaces what an older one showed */
+  const drop = latest.ex.find((x) => {
+    const q = x.sets.me || [];
+    return (
+      q.length >= 3 &&
+      q.length >= (x.of ?? x.n) &&
+      !L[x.id].u &&
+      q.every((v) => v.w === q[0].w) &&
+      q[0].r - q.at(-1).r >= 3
+    );
+  });
+  if (drop && fresh(latest.t)) {
+    const q = drop.sets.me;
     out.push({
       id: 'log-drop',
       g: 'log',
-      k: 'From your log',
-      h: `Your ${name} went ${q.map((v) => v.r).join(', ')}. What might explain it?`,
-      s: 'A larger drop than usual between sets',
-      lift: last.id,
+      k: k + ': ' + L[drop.id].n,
+      h: `On ${longDate(latest.t)}, you completed ${say(q[0].r)} reps in your first set and ${say(q.at(-1).r)} in your last.`,
+      s: L[drop.id].n + '. What might explain the difference?',
+      lift: drop.id,
       by: 'log',
       p: [
-        `These are the sets you logged the last time you did the ${name}${q[0].w ? ', with ' + wt(q[0].w) + ' ' + S.unit : ''}. It is normal to lose a repetition or two from one set to the next. This was a little more than that.`,
-        'Your log shows what happened, but it cannot say why. You may remember something that explains it. Did you rest for less time than usual? Did the first set take more out of you than you expected?',
-        'If neither seems likely, there may be nothing to fix. Try the same weight again and see whether the pattern repeats.',
+        `What might explain the difference? You logged ${q.map((v) => say(v.r)).join(', ')} reps${q[0].w ? ', all at ' + wt(q[0].w) + ' ' + S.unit : ''}.`,
+        'Your log shows what happened, but it cannot say why. You may remember something that does, such as how long you rested or how hard the first set was.',
       ],
-      cue: 'Keep a little in reserve on the first set.',
     });
   }
-  const recent = mine
-    .filter((s) => Date.now() - s.t < 21 * DAY)
-    .flatMap((s) => s.ex)
-    .flatMap((x) => (x.sets.me || []).filter((v) => v.e != null).map((v) => ({ id: x.id, e: v.e })));
-  const zero = recent.filter((v) => v.e === 0);
-  if (recent.length >= 6 && zero.length / recent.length > 0.4)
+  const rated = mine
+    .filter((s) => fresh(s.t))
+    .map((s) => s.ex.flatMap((x) => (x.sets.me || []).map((v) => effort(v.e)).filter((v) => v !== null)))
+    .filter((a) => a.length);
+  const all = rated.flat(),
+    zero = all.filter((v) => v === 0).length;
+  if (all.length >= 6 && zero >= 3 && rated[0].includes(0))
     out.push({
       id: 'log-zero',
       g: 'log',
-      k: 'From your log',
-      h: 'Are you taking too many sets to your limit?',
-      s: `${zero.length} of your last ${recent.length} ended with nothing left`,
-      lift: zero[0].id,
+      k,
+      h: `You rated ${say(all.length)} sets in the past three weeks. ${say(zero)[0].toUpperCase() + say(zero).slice(1)} felt like the most you could manage.`,
+      s: 'What you recorded about reps left',
       by: 'log',
       p: [
-        `Over the last three weeks, you told Heft how many repetitions you had left after ${recent.length} of your sets. For ${zero.length} of them, the answer was none.`,
-        'There is nothing wrong with an occasional all-out set. When most of them are, however, each one takes something away from the next, and studies suggest that you can become just as strong by stopping a little sooner.',
-        'For your next few sessions, try finishing each set when you think you could manage one or two more. Then see whether your later sets hold up better.',
+        'This counts only the sets you rated, across every exercise. Sets you left blank are not included.',
+        'An occasional set like that is a normal part of training. If you would like to know what research says about stopping earlier, there is a short read about it.',
       ],
-      cue: 'Finish the set with one or two reps in reserve.',
+      go: ['lcard', 'failure', 'Do you have to push every set to your limit?'],
     });
-  if (mine.length >= 4) {
+  if (mine.length >= 4 && Date.now() - latest.t < 10 * DAY) {
     const area = {
       legs: 'a squat or leg press',
-      hinge: 'a hinge, such as a deadlift',
-      pull: 'a row or pulldown',
-      push: 'a press',
-      trunk: 'any trunk work',
+      hinge: 'a hip hinge',
+      pull: 'a pulling exercise',
+      push: 'a pressing exercise',
+      trunk: 'a trunk exercise',
     };
     for (const a in area) {
-      const t = mine.find((s) => s.ex.some((x) => L[x.id].a === a && x.sets.me?.length))?.t;
-      const days = t ? Math.floor((Date.now() - t) / DAY) : null;
-      if (days >= 14 && Date.now() - mine[0].t < 10 * DAY) {
-        out.push({
-          id: 'log-gap-' + a,
-          g: 'log',
-          k: 'From your log',
-          h: `It has been ${days} days since you logged ${area[a]}`,
-          s: 'Something your recent sessions have left out',
-          lift: Object.keys(L).find((i) => L[i].a === a),
-          by: 'log',
-          p: [
-            'You have been training during that time, but this part of your body has been missed.',
-            'You may have done it on purpose, and that is a perfectly good reason. If you did not, adding one exercise to your next session is all it takes to put it right.',
-          ],
-        });
-        break;
-      }
+      const t = mine.find((s) => s.ex.some((x) => L[x.id].a === a && x.sets.me?.length))?.t,
+        days = t ? Math.floor((Date.now() - t) / DAY) : 0;
+      if (days < 14) continue;
+      out.push({
+        id: 'log-gap-' + a,
+        g: 'log',
+        k,
+        h: `You haven’t logged ${area[a]} in ${days} days.`,
+        s: 'You can check it against your plan',
+        lift: Object.keys(L).find((i) => L[i].a === a),
+        by: 'log',
+        p: [
+          `The last one in your log was on ${longDate(t)}. Heft can only see what you record here, so it does not know about anything you did elsewhere.`,
+          'If you left it out on purpose, there is nothing to change.',
+        ],
+        go: ['lplan', '', 'Review my plan'],
+      });
+      break;
     }
   }
   return out;

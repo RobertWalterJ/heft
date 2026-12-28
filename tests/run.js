@@ -186,7 +186,7 @@ const SUITES = {
     await page.reload();
     await page.waitForSelector('#view .scr');
     let s = await saved();
-    check('old default day picks up the new lifts', s.v === 2 && s.plan.A.ex[0][0] === 'hex_squat');
+    check('old default day picks up the new lifts', s.v === 3 && s.plan.A.ex[0][0] === 'hex_squat');
     check('old sessions are kept', s.log.length === 1 && s.plan.B && s.plan.C);
 
     await tap('pick', 'A', '#view');
@@ -541,6 +541,7 @@ const SUITES = {
     await tap('sheet', 'restore');
     await page.fill('#fJson', backup);
     await tap('restore');
+    await tap('replaceLog');
     await page.waitForSelector('#toast:not([hidden])');
     let s = await saved();
     check(
@@ -588,6 +589,563 @@ const SUITES = {
         .first()
         .evaluate((b) => b.classList.contains('d')),
     );
+    await ctx.close();
+  },
+
+  /* what Heft suggests, and the words that go with it, from histories that are easy to misread */
+  async rules(browser, check) {
+    const { ctx, page } = await open(browser, check);
+    const out = await page.evaluate(async () => {
+      const { decide, explain, setLine, setTable, effort, occurrences } = await import('/js/log.js'),
+        { L } = await import('/js/lifts.js');
+      const D = 864e5,
+        N = Date.now(),
+        load = (w) => w + ' lb',
+        tools = { start: () => 50, down: (w) => Math.round((w * 0.9) / 5) * 5, up: (w) => w + 5 };
+      const ex = (id, sets, more) => ({
+          id,
+          n: 3,
+          sets: { me: sets.map(([w, r, e = null]) => ({ w, r, e })) },
+          ...more,
+        }),
+        on = (d, list, more) => ({ id: 'd' + d, t: N - d * D, ex: list, ...more }),
+        x3 = (w, r, e) => [0, 1, 2].map(() => [w, r, e]),
+        ask = (e, log, more) => {
+          const d = decide({ log, p: 'me', e, lift: L[e], now: N, tools, ...more });
+          return { ...d, ...explain(d, L[e], load) };
+        };
+      const miss = (d) => on(d, [ex('squat', x3(155, 2))]);
+      const two = ex('squat', x3(100, 5));
+      two.sets.p1 = two.sets.me.slice(0, 2);
+      return {
+        uniform: ask('bench', [
+          on(5, [
+            ex('bench', [
+              [115, 8, 2],
+              [115, 7, 1],
+              [115, 6, 1],
+            ]),
+          ]),
+        ]),
+        peak: ask('squat', [
+          on(5, [
+            ex('squat', [
+              [90, 7],
+              [95, 10],
+              [85, 6],
+            ]),
+          ]),
+        ]),
+        blank: ask('bench', [on(5, [ex('bench', x3(115, 12))])]),
+        zero: ask('bench', [
+          on(5, [
+            ex('bench', [
+              [115, 12],
+              [115, 12, 0],
+              [115, 12, 2],
+            ]),
+          ]),
+        ]),
+        plank: ask('plank', [on(5, [ex('plank', x3(0, 30, 2))])]),
+        stopped: ask('bench', [on(5, [ex('bench', [[115, 12]], { n: 1, of: 3, closed: true })])]),
+        swapped: ask('db_bench', [
+          on(5, [
+            ex('bench', [[115, 12]], { n: 1, closed: true }),
+            ex(
+              'db_bench',
+              [
+                [40, 12],
+                [40, 12],
+              ],
+              { n: 2 },
+            ),
+          ]),
+        ]),
+        twice: ask('squat', [on(5, [ex('squat', x3(155, 2)), ex('squat', x3(155, 2))])]),
+        again: ask('squat', [miss(5), miss(9)]),
+        broken: ask('squat', [miss(5), on(7, [ex('squat', [[155, 2]])]), miss(9)]),
+        other: ask('squat', [miss(5), on(7, [ex('bench', x3(100, 8))]), miss(9)]),
+        eased: ask('squat', [miss(5), on(7, [ex('squat', x3(140, 5))], { light: true }), miss(9)]),
+        after: ask('squat', [on(2, [ex('squat', x3(140, 5))], { light: true }), miss(5), miss(9)]),
+        away: ask('squat', [on(30, [ex('squat', x3(155, 8))])]),
+        both: ask('squat', [on(30, [ex('squat', x3(155, 8))])], { light: true }),
+        knee: ask('squat', [on(5, [ex('squat', x3(155, 5))])], { light: true, report: { t: N - 5 * D } }),
+        me: ask('squat', [on(5, [two])]),
+        p1: ask('squat', [on(5, [two])], { p: 'p1' }),
+        seen: occurrences([on(5, [ex('squat', x3(1, 1)), ex('squat', x3(1, 1))])], 'me', 'squat')[0].xs.length,
+        line: setLine(
+          [
+            { w: 185, r: 6 },
+            { w: 205, r: 5 },
+            { w: 205, r: 4 },
+          ],
+          L.deadlift,
+          load,
+        ),
+        table: setTable([{ w: 0, r: 30, e: 9 }], L.plank, load),
+        efforts: ['x', 99, -3, 2.5, null, undefined, 0, 1, 4].map(effort),
+      };
+    });
+    const text = (o) => o.line + ' ' + o.why;
+    check(
+      'a uniform load: the lowest set plus one, in the words of the brief',
+      out.uniform.w === 115 &&
+        out.uniform.r === 7 &&
+        out.uniform.line === 'Try for seven reps in each set at 115 lb.' &&
+        out.uniform.why ===
+          'Last time, you completed at least six reps in each set. Heft added one to that number to suggest today’s target.',
+    );
+    check(
+      'three weights: you choose, and nothing claims ten on every set',
+      out.peak.manual && out.peak.line.startsWith('You used three weights') && !/ten|10/.test(text(out.peak)),
+    );
+    check(
+      'no effort recorded: the reps are named as the basis',
+      out.blank.code === 'up' &&
+        out.blank.why.includes('based only on what you completed') &&
+        !/ready/.test(text(out.blank)),
+    );
+    check(
+      'one zero holds the weight and says why',
+      out.zero.w === 115 &&
+        out.zero.why ===
+          'You rated two of three sets. On one, you felt you couldn’t do another rep, so Heft kept the weight the same.',
+    );
+    check(
+      'a timed hold speaks in seconds and has no weight',
+      out.plank.r === 35 && !/lb|weight|reps/.test(text(out.plank)),
+    );
+    check('an unfinished exercise changes nothing', out.stopped.manual && out.swapped.manual);
+    check('the same exercise twice is one session, not two misses', out.twice.manual && out.seen === 2);
+    check('two clear misses in a row reduce the weight', out.again.code === 'reduce' && out.again.w === 140);
+    check(
+      'an unfinished session between two misses breaks the run',
+      out.broken.code === 'miss' && out.broken.w === 155,
+    );
+    check('a session without the exercise does not', out.other.code === 'reduce');
+    check('a lighter week between two misses breaks the run', out.eased.code === 'miss' && out.eased.w === 155);
+    check('a lighter week after them is not followed by a second reduction', out.after.w === 155);
+    check(
+      'time away or a lighter week: one of them, never both',
+      out.away.w === 140 && out.both.w === 140 && !/three weeks/.test(text(out.both)),
+    );
+    check(
+      'an open knee report outranks a lighter week and gives no target',
+      out.knee.code === 'report' && out.knee.manual,
+    );
+    check('partners are judged on their own sets', out.me.code === 'add' && out.p1.manual);
+    check('each set keeps its own weight', out.line === '185 lb × 6, 205 lb × 5, 205 lb × 4');
+    check('an unknown answer shows as a dash', out.table.includes('\u2014') && !out.table.includes('Weight'));
+    check('only real answers count', JSON.stringify(out.efforts) === '[null,null,null,null,null,null,0,1,4]');
+    await ctx.close();
+  },
+
+  /* nothing is invented, lost or replaced by surprise */
+  async records(browser, check) {
+    const { ctx, page, tap, tab, saved, text } = await open(browser, check);
+    const D = 864e5,
+      now = Date.now(),
+      sets = (...e) => e.map((v) => ({ w: 50, r: 9, ...(v === undefined ? {} : { e: v }) }));
+    const old = {
+      v: 2,
+      unit: 'lb',
+      days: 3,
+      people: [{ id: 'me', name: 'You' }],
+      plan: (await saved()).plan,
+      knee: { rdl: now - 5 * D + 1000 },
+      cues: { squat: 'Sit down between your heels.' },
+      log: [
+        {
+          id: 'aaaa1',
+          t: now - 5 * D,
+          end: now - 5 * D + 3e6,
+          plan: 'B',
+          name: 'One',
+          who: ['me', 'zz'],
+          rpe: 7,
+          ex: [
+            {
+              id: 'rdl',
+              n: 3,
+              sets: { me: sets(null, 0, 1), zz: sets(2) },
+              cues: [{ p: 'me', c: 'Finish standing tall' }],
+            },
+            { id: 'squat', n: 3, sets: { me: sets(4, 'x', 99) } },
+          ],
+        },
+        {
+          id: 'aaaa2',
+          t: now - 9 * D,
+          end: now - 9 * D + 3e6,
+          plan: 'B',
+          name: 'Two',
+          who: ['me'],
+          ex: [{ id: 'squat', n: 3, sets: { me: sets(undefined, 2, 2) } }],
+        },
+      ],
+      cardio: [
+        { id: 'c', t: now, type: 'Run', min: 20, rpe: 'x' },
+        { id: 'd', t: now, type: 'Run', min: 20 },
+        { id: 'e', t: now, type: 'Run', min: 20, rpe: 4 },
+      ],
+      act: {
+        id: 'act1',
+        t: now,
+        plan: 'B',
+        name: 'Now',
+        who: ['me'],
+        ex: [{ id: 'squat', n: 3, sets: { me: sets(0) } }],
+        i: 0,
+        p: 'me',
+        w: 50,
+        r: 8,
+        rest: { me: now + 6e4 },
+        open: false,
+      },
+      tests: [],
+      weight: [],
+    };
+    /* compare first: cancelling, and nonsense, change nothing */
+    const paste = async (v) => {
+      await tab('more');
+      await tap('sheet', 'restore', '#view');
+      await page.fill('#fJson', typeof v === 'string' ? v : JSON.stringify(v));
+      await tap('restore');
+    };
+    const before = JSON.stringify((await saved()).log);
+    await paste('{"nope":1}');
+    check('nonsense is refused and nothing changes', JSON.stringify((await saved()).log) === before);
+    await page.locator('#sheet [data-a=close]').click();
+    await paste(old);
+    check(
+      'a backup is compared with the log before anything happens',
+      (await text('#sheet')).includes('Workouts') && JSON.stringify((await saved()).log) === before,
+    );
+    await tap('cancelNew');
+    check('cancelling keeps the log', JSON.stringify((await saved()).log) === before);
+    /* a phone with no room */
+    await paste(old);
+    await page.evaluate(() => {
+      window.realSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    });
+    await tap('replaceLog');
+    check(
+      'with no room for a copy, it says so and offers a backup',
+      (await page.locator('#sheet [data-a=backup]').count()) === 1,
+    );
+    await tap('replaceLog');
+    check(
+      'the message is visible over the open sheet',
+      await page.evaluate(() => document.querySelector('#toast').matches(':popover-open')),
+    );
+    check('a failed write leaves the stored log alone', JSON.stringify((await saved()).log) === before);
+    check('and does not claim success', (await text('#toast')).includes('nothing has changed'));
+    await page.evaluate(() => (Storage.prototype.setItem = window.realSet));
+    await page.locator('#sheet [data-a=cancelNew]').click();
+    check(
+      'the log in use is still the old one',
+      !(await page.locator('#sheet[open]').count()) && (await saved()).log.length > 2,
+    );
+
+    await paste(old);
+    await tap('replaceLog');
+    const look = async (when) => {
+      const s = await saved(),
+        e = (i, j, p = 'me') => JSON.stringify(s.log[i].ex[j].sets[p].map((q) => q.e));
+      check(
+        when + ': blank, zero and rated sets stay distinct',
+        e(0, 0) === '[null,0,1]' && e(0, 1) === '[4,null,null]' && e(1, 0) === '[null,2,2]',
+      );
+      check(when + ': session effort is kept or absent, never filled in', s.log[0].rpe === 7 && !('rpe' in s.log[1]));
+      check(
+        when + ': cardio effort is kept or unknown',
+        JSON.stringify(s.cardio.map((c) => c.rpe)) === '[null,null,4]',
+      );
+      check(when + ': a forgotten partner keeps their sets', e(0, 0, 'zz') === '[2]' && s.gone[0].id === 'zz');
+      check(
+        when + ': an old knee report is open',
+        s.reports.length === 1 && s.reports[0].e === 'rdl' && !s.reports[0].end,
+      );
+      check(when + ': the workout in progress is there', s.act.ex[0].sets.me[0].e === 0);
+      return s;
+    };
+    await look('restored');
+    await page.reload();
+    await page.waitForSelector('#view .scr');
+    const again = await look('reopened');
+    await paste(again);
+    await tap('replaceLog');
+    await look('exported and restored');
+    check('a blank cardio rating never says you worked hard', !(await text('#view')).includes('out of 10'));
+    await tab('more');
+    await tap('goBack');
+    await tap('replaceLog');
+    check('the log from before can be brought back', (await saved()).log.length === 2 && (await saved()).v === 3);
+
+    /* the knee report */
+    await page.evaluate(() => {
+      const s = JSON.parse(localStorage['heft:state']);
+      s.act = null;
+      s.plan.B.ex = [
+        ['rdl', 3],
+        ['squat', 3],
+      ];
+      s.pick = 'B';
+      s.lightUntil = Date.now() + 864e5;
+      localStorage['heft:state'] = JSON.stringify(s);
+    });
+    await page.reload();
+    await page.waitForSelector('#view .scr');
+    await tap('start', undefined, '#view');
+    const gym = () => text('#run');
+    check(
+      'a knee report comes before any target, plates or warm-up, even in a lighter week',
+      (await gym()).includes('You reported knee discomfort during this exercise last time.') &&
+        !/Warm up with|Each side/.test(await gym()) &&
+        (await page.locator('#run [data-a=log]').count()) === 0,
+    );
+    check('the old camera remark does not come back', !(await gym()).includes('Finish standing tall'));
+    await tap('ack', undefined, '#run');
+    check(
+      'having seen it, you choose the weight',
+      (await page.locator('#run [data-a=own]').count()) >= 1 && (await page.locator('#run [data-a=log]').count()) === 0,
+    );
+    await page.locator('#run [data-a=own]').first().click();
+    await tap('log', undefined, '#run');
+    await tap('go', '1', '#run');
+    check('a reminder saved in Learn still shows', (await gym()).includes('Sit down between your heels.'));
+    await tap('end', undefined, '#run');
+    check('the finish screen asks nothing', (await page.locator('#run [data-a=rpe]').count()) === 0);
+    await tap('done', undefined, '#run');
+    check(
+      'training again does not close the report',
+      !(await saved()).reports[0].end && !('rpe' in (await saved()).log.at(-1)),
+    );
+    await tap('pick', 'B', '#view');
+    await tap('start', undefined, '#view');
+    check('and it is shown again next time', (await page.locator('#run [data-a=ack]').count()) === 1);
+    await tap('report', undefined, '#run');
+    await tap('settle');
+    check(
+      'only you can close it, and it stays in the history',
+      !!(await saved()).reports[0].end && (await page.locator('#run [data-a=ack]').count()) === 0,
+    );
+    await tap('end', undefined, '#run');
+    await tap('done', undefined, '#run');
+
+    /* sample training and your own */
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForSelector('#view .scr');
+    await page.evaluate(() => {
+      const s = JSON.parse(localStorage['heft:state']);
+      s.log.push({ ...s.log[0], id: 'mine1', sample: undefined, t: Date.now() });
+      localStorage['heft:state'] = JSON.stringify(s);
+    });
+    await page.reload();
+    await page.waitForSelector('#view .scr');
+    await tab('progress');
+    check('sample training is named on Progress', (await text('#view h1')) === 'Sample training');
+    await tab('today');
+    await tap('sheet', 'fresh', '#view');
+    await tap('fresh');
+    const mine = await saved();
+    check(
+      'leaving the sample keeps what you logged yourself',
+      mine.log.length === 1 && mine.log[0].id === 'mine1' && !mine.weight.length && !mine.sample,
+    );
+
+    /* removing a partner */
+    await tab('more');
+    check(
+      'a partner with sets is still listed',
+      mine.people.length === 1 || (await page.locator('[data-a=rmAsk]').count()) >= 1,
+    );
+    while (await page.locator('#view [data-a=rmAsk]').count()) {
+      await page.locator('#view [data-a=rmAsk]').first().click();
+      await page.locator('#sheet [data-a=rmPerson]').click();
+    }
+    const sum = (s) => Object.keys(s.log[0].ex[0].sets).length;
+    await page.reload();
+    await page.waitForSelector('#view .scr');
+    check(
+      'removing a partner keeps their sets after reopening',
+      sum(await saved()) === sum(mine) && (await saved()).people.length === 1,
+    );
+    await ctx.close();
+  },
+
+  /* the front page over a month, and replacing a one-off workout */
+  async cover(browser, check) {
+    const { ctx, page, tap, tab, saved } = await open(browser, check);
+    const run = async (byDay, n, log) =>
+      page.evaluate(
+        async ([byDay, n, log]) => {
+          const { create } = await import('/js/learn.js'),
+            { L, AREA } = await import('/js/lifts.js'),
+            real = Date.now(),
+            S = { log, unit: 'lb', cover: {}, seen: {} },
+            pages = [];
+          const now = Date.now,
+            D = Date;
+          let shift = 0;
+          window.Date = class extends D {
+            constructor(...a) {
+              super(...(a.length ? a : [real + shift]));
+            }
+            static now() {
+              return real + shift;
+            }
+          };
+          try {
+            const l = create({
+              L,
+              AREA,
+              S,
+              esc: String,
+              toast() {},
+              wt: String,
+              nextLifts: () => ['rdl', 'squat'],
+              draw() {},
+              save() {},
+            });
+            const look = () => {
+              l.view();
+              return { ...S.cover.ids };
+            };
+            let stable = true;
+            for (let i = 0; i < n; i++) {
+              if (byDay) shift = i * 864e5;
+              else if (i) l.actions.lother();
+              const a = look();
+              stable &&= JSON.stringify(a) === JSON.stringify(look());
+              pages.push(a);
+            }
+            return { pages, stable, longest: Math.max(...Object.values(S.cover.past).map((x) => x.length)) };
+          } finally {
+            window.Date = D;
+          }
+        },
+        [byDay, n, log],
+      );
+    const log = (await saved()).log.map((s, i) => ({ ...s, sample: undefined, id: 'own' + i }));
+    for (const [name, byDay, l] of [
+      ['30 days', true, log],
+      ['30 taps', false, log],
+      ['30 days, empty log', true, []],
+      ['30 taps, empty log', false, []],
+    ]) {
+      const { pages, stable, longest } = await run(byDay, 30, l),
+        kinds = {},
+        repeats = pages.filter(
+          (p, i) => i && Object.values(p).some((id) => Object.values(pages[i - 1]).includes(id)),
+        ).length;
+      for (const k of ['top', 'first', 'second', 'work']) kinds[k] = new Set(pages.map((p) => p[k])).size;
+      if (process.env.REPORT) console.log(name, JSON.stringify(kinds), 'repeats', repeats);
+      check(
+        `${name}: the page varies ${JSON.stringify(kinds)}`,
+        kinds.top >= 12 && kinds.first >= 6 && kinds.second >= 6 && kinds.work === 8,
+      );
+      check(`${name}: nothing repeats from one page to the next (${repeats})`, repeats === 0);
+      check(
+        `${name}: no page shows a card twice`,
+        pages.every((p) => new Set(Object.values(p)).size === Object.values(p).length),
+      );
+      check(`${name}: it stays put while you read`, stable && longest <= 30);
+    }
+
+    /* one-off workouts, from both places, with and without one already waiting */
+    const plan = async () => {
+        const s = await saved();
+        return JSON.stringify([s.plan.X?.name, s.plan.X?.ex, s.pick]);
+      },
+      finished = async (i) => {
+        await tab('learn');
+        await tap('lbrowse');
+        await tap('lgal');
+        await page.locator('#page [data-a=lwork]').nth(i).click();
+        await tap('ltake');
+      },
+      built = async () => {
+        await tab('learn');
+        await tap('lbrowse');
+        await tap('lgal');
+        await tap('lbuild');
+        await tap('luse');
+      };
+    await tap('pick', 'C', '#view');
+    const none = await plan();
+    for (const [name, use] of [
+      ['a finished workout', () => finished(0)],
+      ['a built workout', built],
+    ]) {
+      await use();
+      check(`${name} needs no question when nothing is waiting`, (await saved()).pick === 'X');
+      await page.locator('#note button').first().click();
+      check(`undoing ${name} puts back the day you had chosen`, (await plan()) === none);
+    }
+    await finished(1);
+    await page.locator('#note .x').click();
+    const one = await plan();
+    for (const [name, use] of [
+      ['a finished workout', () => finished(2)],
+      ['a built workout', built],
+    ]) {
+      await use();
+      check(
+        `${name} asks before replacing one you have not done`,
+        (await plan()) === one && (await page.locator('#sheet [data-a=takeIt]').count()) === 1,
+      );
+      await tap('cancelNew');
+      check(`cancelling ${name} changes nothing`, (await plan()) === one);
+      await page.locator('#page [data-a=lx]').click();
+      await use();
+      await tap('takeIt');
+      check(`${name} replaces it once confirmed`, (await plan()) !== one);
+      await page.locator('#note button').first().click();
+      check(`undoing ${name} brings the earlier one back`, (await plan()) === one);
+    }
+
+    /* times and equipment */
+    await tab('learn');
+    await tap('lbrowse');
+    await tap('lgal');
+    await tap('lbuild');
+    await tap('lb', 'min:30').catch(() => {});
+    const minutes = async () => +(await page.innerText('#page .field p.b')).match(/\d+/)[0];
+    for (let i = 0; i < 3 && !(await page.locator('#page .over').count()); i++) await tap('lcy', 'min');
+    check('a workout longer than you asked for says so', (await page.locator('#page .over').count()) === 1);
+    for (let i = 0; i < 8 && (await page.locator('#page [data-a=lcut]').count()); i++)
+      await page.locator('#page [data-a=lcut]').first().click();
+    check(`and can be cut until it fits (${await minutes()})`, (await minutes()) <= 30);
+    const bad = await page.evaluate(async () => {
+      const { L, hasKit } = await import('/js/lifts.js');
+      return ['bw', 'db'].flatMap((k) =>
+        ['pullup', 'kb_swing', 'nordic', 'bench', 'leg_press'].filter((i) => hasKit(k, L[i])),
+      );
+    });
+    check('pull-ups, swings and curls need their own equipment', bad.length === 0);
+
+    /* every muscle can be read in full, also with large text */
+    await page.locator('#page [data-a=lx]').click();
+    await tap('lbrowse');
+    await tap('latlas');
+    await page.addStyleTag({ content: '#mup{font-size:26px}#mup p{font-size:26px!important}' });
+    const cut = await page.evaluate(() => {
+      const out = [];
+      for (const b of [...document.querySelectorAll('[data-a=lmu]')].map((x) => x.dataset.v)) {
+        document.querySelector(`[data-a=lmu][data-v=${b}]`).click();
+        const d = document.querySelector('#mup details');
+        d.open = true;
+        for (const p of document.querySelectorAll('#mup p'))
+          if (p.scrollHeight > p.clientHeight + 1 || !p.textContent.trim()) out.push(b);
+      }
+      return [document.querySelectorAll('[data-a=lmu]').length, out];
+    });
+    check(`all fifteen descriptions are readable with large text: ${cut[1]}`, cut[0] === 15 && !cut[1].length);
     await ctx.close();
   },
 

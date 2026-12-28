@@ -2,7 +2,7 @@
   "id": "/heft/",
   "name": "Heft",
   "short_name": "Heft",
-  "description": "Strength training log, planner and gym partner, with 3D demonstrations and a camera coach.",
+  "description": "Strength training log, planner and gym partner, with 3D demonstrations and an experimental rep counter.",
   "start_url": "/heft/",
   "scope": "/heft/",
   "display": "standalone",

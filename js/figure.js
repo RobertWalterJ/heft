@@ -491,7 +491,7 @@ Object.assign(POSES, {
   erg_x: slip('erg', { seq: { h: [0.1, 0.8], t: [0.3, 0.8], rd: [0, 0.35] } }),
 });
 /* The figure is an anatomical illustration: a smooth off-white body with a dark contour, and fifteen muscle groups drawn on its surface.
-   Ink shows effort: black works hardest, hatched grey helps, off-white rests. Red marks a fault. Yellow and blue keep their meanings in the app. */
+   Ink shows roles: black for the main muscles, hatched grey for the supporting ones. Red marks a fault. Yellow and blue keep their meanings in the app. */
 const INK = '#0a0a0a',
   PAPER = '#f4f1e8',
   MID = '#68645b',
@@ -1313,7 +1313,7 @@ export class Figure {
     this.tex.forEach((f) => f());
     for (const b of this.sho) b.material.color.set(this.tone('sho'));
   }
-  /* the camera coach marks body parts by name */
+  /* the rep counter marks body parts by name */
   light(list, mat = 'bad') {
     this.show(
       list.flatMap((n) => PART[n] || []),
