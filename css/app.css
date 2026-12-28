@@ -554,9 +554,10 @@ svg text {
   font-weight: 700;
   font-size: 17px;
 }
+/* right is black, so blue keeps meaning rest */
 .opt.yes {
-  background: #1f4fe0;
-  color: #fff;
+  background: var(--ink);
+  color: var(--bg);
 }
 .opt.no {
   background: #e0262b;
@@ -1072,4 +1073,138 @@ main {
   background: var(--go);
   border-color: var(--go);
   color: #0a0a0a;
+}
+
+/* two figures side by side, for comparisons. Wide movements stack instead. */
+.duo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  height: min(34vh, 300px);
+}
+.duo.tall {
+  grid-template-columns: none;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.duo.one {
+  grid-template-columns: none;
+}
+.duo figure {
+  margin: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.duo canvas {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: block;
+  touch-action: pan-y;
+}
+.duo figcaption {
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+}
+.duo.tall figcaption {
+  margin-top: -14px;
+}
+.tryit {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+/* the front page of Learn */
+.scr > .cover {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 14px;
+}
+.cover > .w {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.hero {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 10px;
+}
+.hero .duo {
+  flex: 1 1 120px;
+  height: auto;
+  min-height: 120px;
+}
+.hero canvas {
+  pointer-events: none;
+}
+.hero h2 {
+  font-size: clamp(25px, 7.6vw, 34px);
+  font-weight: 900;
+  line-height: 1;
+  margin-top: 2px;
+}
+/* a workout as a small poster of its lifts */
+.poster {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.poster img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  display: block;
+}
+.poster.sm {
+  flex: none;
+  width: 84px;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  background: var(--go);
+  border-radius: 12px;
+  padding: 4px;
+}
+.wk-card {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.wk-card b {
+  font-size: 19px;
+}
+/* something this day lacks that another day has */
+.need.else {
+  border-color: transparent;
+  background: var(--soft);
+  color: var(--mute);
+}
+#run .info {
+  width: 100%;
+  text-align: left;
+}
+.info .clamp {
+  display: -webkit-box;
+}
+@container (max-height: 640px) {
+  .wk-card .poster.sm {
+    width: 60px;
+  }
+}
+.two-lines {
+  line-height: 1.2;
+  padding-block: 9px;
+}
+@container (max-height: 640px) {
+  .cover + .pad .rowl:last-child {
+    display: none;
+  }
 }

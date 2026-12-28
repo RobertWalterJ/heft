@@ -37,9 +37,9 @@ const ROUT = [
   },
   {
     id: 'hips',
-    n: 'Hips and knees, gently',
+    n: 'Gentle hips and legs',
     k: 'Mobility',
-    s: 'Light work around the hips and knees. Nothing should hurt.',
+    s: 'Light work with little load. Leave out anything uncomfortable.',
     m: 'glute-bridge clam-shell side-lying-leg-lift straight-leg-raise heel-slides mini-squat calf-raise standing-hamstring-curl',
   },
   {

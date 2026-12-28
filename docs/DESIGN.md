@@ -33,6 +33,14 @@ The figure is an anatomical illustration brought into three dimensions: the plat
 - **Two views of one figure.** The moving 3D figure demonstrates lifts, plays recorded moves and mirrors the camera. The atlas is the same figure flattened into front and back, so every muscle can be seen and tapped without turning anything.
 - Small muscles accept a near miss, and a row of named buttons selects the same muscles.
 
+## Learn
+
+- The front page is for someone with ten idle minutes and no goal: one big moving feature, one workout, two short reads. The library sits behind Browse.
+- It is finite. A small set of good cards rotates; there is no feed, no score and no streak.
+- Comparisons show the same figure twice from the same angle with one thing changed, and a red ring on the place to look.
+- Say what differs, not that someone is wrong. Some differences are slips, and some are just another way to do it.
+- Something learned on the sofa can follow you to the gym as one short cue.
+
 ## Words
 
 - Short, plain and direct. Say what the lifter should do.

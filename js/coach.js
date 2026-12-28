@@ -267,7 +267,7 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
     last = -1,
     wake;
   root.innerHTML = `<div class="cam"><video id="cv" playsinline muted></video><canvas id="co"></canvas><div class="ct"><button class="chip" data-c="x">Close</button><button class="chip" data-c="flip">Flip camera</button></div><div class="cm"><canvas id="cf"></canvas></div><div class="cb"><div class="big" id="cn">${w.hold ? '0:00' : '0'}</div><p id="cq">Getting the camera ready. The first time downloads about 16 MB.</p></div></div>
-  <div class="cd"><h2></h2><p class="s mute">Prop the phone at hip height, two to three metres to your side, with your whole body in view. ${w.see}</p><div class="row"><button class="btn" data-c="again">Restart</button><button class="btn p grow" data-c="use">${w.hold ? 'Use this time' : 'Use this count'}</button></div><p class="s mute">Video stays on this phone and is never saved. The cues are a guide, not a trainer. Stop if anything hurts.</p></div>`;
+  <div class="cd"><h2></h2><p class="s mute">Prop the phone at hip height, two to three metres to your side, with your whole body in view. ${w.see}</p><div class="row"><button class="btn" data-c="again">Restart</button><button class="btn p grow" data-c="use">${w.hold ? 'Use this time' : 'Use this count'}</button></div><p class="s mute">Video stays on this phone and is never saved. This is an experiment and it can be wrong. It counts and points things out. It cannot tell you a lift is safe.</p></div>`;
   root.querySelector('h2').textContent = name;
   const q = (i) => root.querySelector('#' + i),
     vid = q('cv'),
@@ -429,7 +429,7 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
     if (r) {
       if (r.rep) q('cn').textContent = r.rep;
       flash = t;
-      tell(r.cue ? r.cue[0] : 'Good rep');
+      tell(r.cue ? r.cue[0] : 'Counted');
       say(
         [r.rep && clip.number(r.rep), r.cue && clip.cue(r.cue[0])].filter(Boolean),
         (r.rep || '') + (r.cue ? '. ' + r.cue[0] : ''),

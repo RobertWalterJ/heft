@@ -15,13 +15,9 @@ Heft includes or builds on the work below. Each keeps its own licence.
 
 The anatomical figure, its muscle regions, the lift demonstrations, the gym equipment and the app itself were written for this project.
 
-## Research the lessons cite
+## Research and guidance the cards cite
 
-- ACSM resistance training guidelines, 2026: https://acsm.org/resistance-training-guidelines-update-2026/
-- Schumann and others, 2022, on combining aerobic and strength training: https://pubmed.ncbi.nlm.nih.gov/34757594/
-- Murphy and Koehler, 2022, on training in an energy deficit: https://www.pubmed.gov/34623696/
-- Review of strength testing and training in rowers, 2011: https://www.pubmed.gov/21510717/
-- Canadian 24-Hour Movement Guidelines: https://csepguidelines.ca/adults-18-64/
+Listed with links in `SRC` at the top of `js/cards.js`, and shown under each card that uses them. They were read as abstracts and summaries, not full papers.
 
 ## Kept for reference
 

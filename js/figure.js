@@ -473,6 +473,23 @@ export const POSES = {
   },
   stand: { a: {}, b: {}, all: { h: [0, 0.92], t: 0, w: [0.03, 0.9], hz: 0.34, fz: 0.16 }, hold: 1, mus: [], az: 25 },
 };
+/* Common slips, drawn as variations of the lifts above for side-by-side comparison. Each changes one thing. */
+const slip = (id, change) => ({ ...POSES[id], ...change, all: { ...POSES[id].all, ...change.all } });
+Object.assign(POSES, {
+  rdl_x: slip('rdl', { b: { h: [-0.2, 0.56], t: 48, w: [0.3, 0.4] }, all: { k: [1, 0] } }),
+  deadlift_x: slip('deadlift', { seq: { h: [0, 0.55], t: [0.5, 1] } }),
+  bb_row_x: slip('bb_row', {
+    a: { h: [-0.3, 0.8], t: 62, w: [0.13, 0.52] },
+    b: { h: [-0.14, 0.88], t: 24, w: [0, 0.98] },
+  }),
+  plank_x: slip('plank', { all: { h: [0.02, 0.14], t: 68 } }),
+  pushup_x: slip('pushup', { a: { h: [0.02, 0.32], t: 65 }, b: { h: [0.07, 0.11], t: 78 } }),
+  db_press_x: slip('db_press', {
+    a: { w: [0.02, 1.1], hz: 0.31, t: -10 },
+    b: { w: [-0.12, 1.58], hz: 0.2, t: -27, h: [0.08, 0.54] },
+  }),
+  erg_x: slip('erg', { seq: { h: [0.1, 0.8], t: [0.3, 0.8], rd: [0, 0.35] } }),
+});
 /* The figure is an anatomical illustration: a smooth off-white body with a dark contour, and fifteen muscle groups drawn on its surface.
    Ink shows effort: black works hardest, hatched grey helps, off-white rests. Red marks a fault. Yellow and blue keep their meanings in the app. */
 const INK = '#0a0a0a',
@@ -1709,14 +1726,48 @@ export class Figure {
       L.z + Math.cos(this.az) * Math.cos(this.el) * d,
     );
     this.cam.lookAt(L);
+    /* a red ring that points at one joint, for comparisons */
+    if (this.ring) {
+      const j = this.mark && this.last?.[this.mark];
+      this.ring.visible = !!j;
+      if (j) {
+        this.ring.position.copy(j);
+        this.ring.quaternion.copy(this.cam.quaternion);
+      }
+    }
     this.key.position.set(L.x + Math.sin(this.az + 0.6) * 3, 4, L.z + Math.cos(this.az + 0.6) * 3);
     this.r.render(this.s, this.cam);
   }
-  play() {
-    const t0 = performance.now(),
-      still = matchMedia(
-        '(prefers-reduced-motion:reduce)',
-      ).matches; /* a figure hidden behind the full-screen page (#page) keeps its place but stops drawing, to save the battery */
+  /* draw a ring round a joint, such as 'pel' or 'elR' */
+  point(joint) {
+    this.mark = joint;
+    if (this.ring || !joint) return;
+    this.ring = new T.Mesh(
+      new T.RingGeometry(0.115, 0.14, 40),
+      new T.MeshBasicMaterial({ color: RED, depthTest: false, transparent: true }),
+    );
+    this.ring.renderOrder = 9;
+    this.s.add(this.ring);
+  }
+  /* give two figures one camera, so only the movement differs */
+  match(other) {
+    const lo = (i) =>
+        Math.min(this.look.getComponent(i) - this.box[i] / 2, other.look.getComponent(i) - other.box[i] / 2),
+      hi = (i) => Math.max(this.look.getComponent(i) + this.box[i] / 2, other.look.getComponent(i) + other.box[i] / 2);
+    const a = [0, 1, 2].map(lo),
+      b = [0, 1, 2].map(hi);
+    for (const f of [this, other]) {
+      f.look = v((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+      f.look.y += 0.04;
+      f.box = [b[0] - a[0], b[1] - a[1] + 0.18, b[2] - a[2]];
+    }
+    other.az = this.az;
+  }
+  /* t0: a shared start time keeps two figures in step */
+  play(t0 = performance.now()) {
+    const still = matchMedia(
+      '(prefers-reduced-motion:reduce)',
+    ).matches; /* a figure hidden behind the full-screen page (#page) keeps its place but stops drawing, to save the battery */
     const pg = document.getElementById('page'),
       f = () => {
         if (!this.c.isConnected || this.off) return this.stop();
@@ -1739,7 +1790,7 @@ export class Figure {
       };
     if (still) {
       this.speed = 0;
-      if (this.id) this.at(1);
+      if (this.id) this.at(this.stillAt ?? 1);
     }
     f();
   }
@@ -1760,7 +1811,7 @@ export function thumb(id, mu) {
   try {
     easel ||= new Figure(document.createElement('canvas'), { size: [168, 168], still: true });
     easel.lift(id, mu);
-    easel.at(POSES[id].hold ? 0 : 1);
+    easel.at(POSES[id].hold ? 0 : id === 'erg' ? 0.55 : 1);
     easel.draw();
     const url = easel.c.toDataURL();
     stills.set(id, url);

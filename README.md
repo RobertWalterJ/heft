@@ -12,11 +12,11 @@ A strength training notebook, planner and gym partner, built around training for
 
 - **Today:** the next session, the weights to use and one Start button.
 - **In the gym:** one lift per screen, with the lift shown moving beside the plates to load, last time's result, quick logging and a rest timer. Partners take turns on one phone.
-- **Swaps for variety:** every lift lists others that do the same job, and one tap varies a whole day.
+- **Swaps:** each lift lists others grouped as the same movement, a similar purpose or a different emphasis, with what changes.
 - **Plan:** two or three sessions a week that you can edit, plus a lighter week when you need one. Each day shows whether it covers what a leg, chest, back, core or whole-body day needs.
-- **Learn:** a front-and-back muscle atlas, 42 movements to flip through, a workout builder that explains its choices, short lessons and a quiz.
+- **Learn:** a front page that changes each day, with side-by-side comparisons of common slips, short questions and answers, eight finished workouts, 42 movements, a front-and-back muscle atlas and longer reads. One cue from any card can be saved to show up at the gym.
 - **Warm-ups and mobility:** eight guided routines and 361 animated moves for warming up, stretching, balance and yoga, spoken in a natural recorded voice.
-- **Camera coach:** counts reps and gives short cues on twelve lifts. Tracking runs on the phone and no video is stored or sent.
+- **Rep counter (experimental):** counts reps through the camera on twelve lifts. Tracking runs on the phone and no video is stored or sent. It is not a safety check.
 - **Progress:** estimated one-rep max, weekly hard sets, body weight trend, erg tests and history.
 
 Your log is stored only in the browser on your device. Settings has a backup you can copy.
@@ -29,6 +29,7 @@ Your log is stored only in the browser on your device. Settings has a backup you
 | `css/app.css` | All styles |
 | `js/app.js` | State, training rules, screens and actions |
 | `js/lifts.js` | The lift library and the default plan |
+| `js/cards.js` | Everything Learn says: cards, workouts, longer reads and their sources |
 | `js/figure.js` | The anatomical figure, its poses and the gym equipment |
 | `js/learn.js` | The Learn tab |
 | `js/moves.js` | Warm-up and mobility routines |

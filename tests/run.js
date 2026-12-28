@@ -75,7 +75,7 @@ async function open(browser, check, [width, height] = PHONES[0]) {
       .click();
   const tab = async (name) => {
     await tap('tab', name, 'nav');
-    if (name === 'learn') await page.waitForSelector('#mc');
+    if (name === 'learn') await page.waitForSelector('#view .hero');
   };
   const saved = () => page.evaluate(() => JSON.parse(localStorage['heft:state']));
   const text = (selector) => page.innerText(selector);
@@ -201,12 +201,14 @@ const SUITES = {
     await tap('setNum');
     check('typed weight shows', (await text('#run .big')).replace(/\s/g, '').startsWith('295'));
     check('plates count a 55 lb hex bar', (await text('#run .field')).includes('Each side: 45 + 45 + 25 + 5'));
-    await tap('sheet', 'more', '#run');
-    await tap('note');
+    await tap('note', undefined, '#run');
     await page.fill('#fNote', 'Add 20 lb next week.');
     await tap('setNote');
     await tap('log', undefined, '#run');
     check('logging a set starts the rest', (await page.locator('#run .field.blue').count()) === 1);
+    check('reps left is empty until it is entered', (await saved()).act.ex[0].sets.me[0].e === null);
+    await tap('e', '1', '#run');
+    check('and is saved on the set just logged', (await saved()).act.ex[0].sets.me[0].e === 1);
     await tap('skip', undefined, '#run');
     await tap('end', undefined, '#run');
     await tap('done', undefined, '#run');
@@ -227,9 +229,74 @@ const SUITES = {
 
   /* the atlas selects all fifteen muscles; the deck, the builder and the quiz work */
   async learn(browser, check) {
-    const { ctx, page, tap, tab, text } = await open(browser, check);
-    await tab('learn');
-    await page.waitForTimeout(600);
+    const { ctx, page, tap, tab, text, saved } = await open(browser, check);
+    await page.click('nav [data-v=learn]');
+    await page.waitForSelector('#view .hero canvas');
+    const first = await text('#view .hero h2');
+    check(
+      'the front page has one big feature, a workout and two reads',
+      (await page.locator('#view .wk-card').count()) === 1 && (await page.locator('#view .rowl').count()) === 2,
+    );
+    await tap('lother');
+    check('Others changes the front page', (await text('#view .hero h2')) !== first);
+    await page.locator('#view .hero').click();
+    await page.waitForSelector('#page h1');
+    const read = new Set();
+    for (let i = 0; i < 12; i++) {
+      read.add(await text('#page h1'));
+      await tap('lmore');
+    }
+    check(`flipping through cards does not repeat (${read.size} of 12)`, read.size === 12);
+
+    await tap('lx');
+    await tap('lbrowse');
+    await tap('lgroup', 'form');
+    await tap('lcard', 'rdl');
+    await page.waitForTimeout(700);
+    check(
+      'a comparison draws two figures',
+      (await page.locator('#page .duo canvas').count()) === 2 &&
+        (await page.locator('#page .duo canvas').first().screenshot()).length > 4000,
+    );
+    await tap('lkeep');
+    check('a cue can be saved', (await saved()).cues.rdl === 'Hips back. Bar close.');
+    await tap('lx');
+    await page.click('nav [data-v=today]');
+    await tap('pick', 'B', '#view');
+    await tap('start', undefined, '#view');
+    await page.waitForSelector('#run h2');
+    check('and shows at the gym', (await text('#run .field')).includes('Hips back. Bar close.'));
+    await tap('sheet', 'more', '#run');
+    await tap('dropCue');
+    check('and can be dropped', !(await saved()).cues.rdl);
+    await tap('end', undefined, '#run');
+    await tap('done', undefined, '#run');
+
+    await page.click('nav [data-v=learn]');
+    await tap('lbrowse');
+    await tap('lgroup', 'training');
+    await tap('lcard', 'eightsix');
+    await tap('lask', 'eightsix:1');
+    check('a question answers', await page.locator('#page #body').isVisible());
+    await tap('lx');
+    const before = (await saved()).plan;
+    await tap('lwork');
+    await tap('ltake');
+    await page.waitForSelector('#note');
+    const after = await saved();
+    check(
+      'a finished workout is next in two taps, and the regular days are untouched',
+      after.pick === 'X' &&
+        JSON.stringify([after.plan.A, after.plan.B, after.plan.C]) === JSON.stringify([before.A, before.B, before.C]),
+    );
+    await page.locator('#note button').first().click();
+    check('and can be undone', !(await saved()).plan.X && !(await saved()).pick);
+
+    await page.click('nav [data-v=learn]');
+    await tap('lbrowse');
+    await tap('latlas');
+    await page.waitForSelector('#mc');
+    await page.waitForTimeout(500);
     const found = await page.evaluate(() => {
       const canvas = document.getElementById('mc'),
         box = canvas.getBoundingClientRect(),
@@ -256,10 +323,14 @@ const SUITES = {
     });
     check(`all 15 muscles can be tapped on the atlas (found ${found})`, found === 15);
 
+    await tap('lx');
+    await tap('lbrowse');
     await tap('ldeck');
     await page.waitForSelector('#page h1');
-    check('the deck opens on the first movement', /^1 of \d+$/.test((await text('#page .top b')).trim()));
+    check('the movement deck opens', /^\d+ of \d+$/.test((await text('#page .top b')).trim()));
     await tap('lx');
+    await tap('lbrowse');
+    await tap('lgal');
     await tap('lbuild');
     await page.waitForSelector('#page .rowl');
     check('the builder proposes a workout', (await page.locator('#page .rowl').count()) >= 3);
@@ -274,13 +345,6 @@ const SUITES = {
     await tap('luse');
     await page.waitForSelector('#view [data-a=start]');
     check('a built workout is next up on Today', (await text('#view h1')).startsWith('My '));
-    await tab('learn');
-    await tap('lquiz');
-    for (let i = 0; i < 10; i++) {
-      await tap('lans', '0');
-      await tap('lgo');
-    }
-    check('the quiz reaches a score', / of 10$/.test((await text('#page h1')).trim()));
     await ctx.close();
   },
 
@@ -288,6 +352,7 @@ const SUITES = {
   async moves(browser, check) {
     const { ctx, page, tap, tab, saved, text } = await open(browser, check);
     await tab('learn');
+    await tap('lbrowse');
     await tap('mlib');
     await page.waitForSelector('#page .rowl');
     check('eight routines are listed', (await page.locator('#page .rowl').count()) === 8);
@@ -435,6 +500,22 @@ const SUITES = {
       `every spoken phrase has a recording (${voice.cues} coach cues): ` + voice.missing.slice(0, 5).join('; '),
       voice.missing.length === 0 && voice.cues >= 10,
     );
+    const cards = await page.evaluate(async () => {
+      const { CARDS, WORKOUTS, LESSONS, SRC, BY } = await import('/js/cards.js'),
+        { L } = await import('/js/lifts.js'),
+        { POSES } = await import('/js/figure.js');
+      const bad = [];
+      for (const c of CARDS) {
+        if (!L[c.lift] || !BY[c.by] || !c.h || !c.p.length) bad.push(c.id + ' is incomplete');
+        if (c.by === 'research' && !c.src?.length) bad.push(c.id + ' claims research with no source');
+        for (const z of [c.a, c.b]) if (z && !POSES[z[0]]) bad.push(c.id + ' has no pose ' + z[0]);
+      }
+      for (const x of [...CARDS, ...LESSONS]) for (const k of x.src || []) if (!SRC[k]) bad.push('missing source ' + k);
+      for (const w of WORKOUTS) for (const [id] of w.ex) if (L[id]?.st === undefined) bad.push(w.id + ' uses ' + id);
+      if (new Set(CARDS.map((c) => c.id)).size !== CARDS.length) bad.push('two cards share an id');
+      return bad;
+    });
+    check('cards are complete and sourced: ' + cards.slice(0, 5).join('; '), cards.length === 0);
     check('lift and move data is consistent: ' + out.bad.slice(0, 5).join('; '), out.bad.length === 0);
     check(`there are lifts and moves to show (${out.lifts}, ${out.moves})`, out.lifts > 30 && out.moves > 300);
     await ctx.close();
@@ -481,13 +562,11 @@ const SUITES = {
     await tap('sel', 'p1', '#view');
     await tap('start', undefined, '#view');
     await page.waitForSelector('#run h2');
-    await tap('sheet', 'more', '#run');
-    await tap('note');
+    await tap('note', undefined, '#run');
     await page.fill('#fNote', 'use straps');
     await tap('setNote');
     check('a note shows on the lift', (await text('#run .field')).includes('use straps'));
-    await tap('sheet', 'more', '#run');
-    await tap('note');
+    await tap('note', undefined, '#run');
     check('the note sheet opens with that note', (await page.inputValue('#fNote')) === 'use straps');
     await page.fill('#fNote', '');
     await tap('setNote');
@@ -520,12 +599,14 @@ const SUITES = {
 
     await tab('plan');
     await tap('pt', 'C');
+    check('a gap is explained by the rest of the week', (await page.locator('#view .need.else').count()) >= 1);
+    for (let i = 0; i < 7 && !(await page.locator('#view button.need:not(.kind)').count()); i++)
+      await tap('ptype', 'C', '#view');
     const before = (await saved()).plan.C.ex.map((e) => e[0]);
-    check('a day shows what it still needs', (await page.locator('#view button.need:not(.kind)').count()) >= 1);
     await page.locator('#view button.need:not(.kind)').first().click();
     await page.locator('#sheet [data-a=planAdd]').first().click();
     let now = (await saved()).plan.C.ex.map((e) => e[0]);
-    check('tapping a missing need adds a lift that meets it', now.length === before.length + 1);
+    check('tapping something missing from the week adds a lift', now.length === before.length + 1);
     await tap('vary', 'C', '#view');
     const varied = (await saved()).plan.C.ex.map((e) => e[0]);
     check(
@@ -538,13 +619,15 @@ const SUITES = {
     check('the kind of day can be changed', !!(await saved()).plan.C.type);
 
     await tab('learn');
+    await tap('lbrowse');
+    await tap('lgal');
     await tap('lbuild');
     await page.waitForSelector('#page .rowl');
     for (const kind of ['legs', 'chest', 'back', 'core', 'whole']) {
       await tap('lb', 'focus:' + kind);
       check(
         `a built ${kind} day covers everything it needs`,
-        (await text('#page .w .row.wrap b')).startsWith('Covers all'),
+        (await text('#page .w .row.wrap b')).startsWith('Includes all'),
       );
     }
     await ctx.close();
@@ -573,7 +656,8 @@ const SUITES = {
     await page.reload();
     await page.waitForSelector('#view .scr');
     await page.locator('nav [data-a="tab"][data-v="learn"]').click();
-    await page.waitForSelector('#mc');
+    await page.waitForSelector('#view .hero');
+    await page.locator('[data-a="lbrowse"]').first().click();
     await page.locator('[data-a="mlib"]').first().click();
     await page.waitForSelector('#page .rowl');
     check('Learn and the warm-ups open offline', (await page.locator('#page .rowl').count()) === 8);
@@ -586,15 +670,27 @@ const SUITES = {
   const server = await serve();
   BASE = `http://localhost:${server.address().port}/`;
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-  const results = await Promise.all(
-    wanted.map(async (name) => {
-      const check = checker(name);
-      try {
-        await SUITES[name](browser, check);
-      } catch (e) {
-        check('stopped early: ' + e.message.split('\n')[0], false);
+  /* three suites at a time: each draws 3D figures, and more than that starves the machine */
+  const results = [];
+  const queue = [...wanted];
+  await Promise.all(
+    [1, 2, 3].map(async () => {
+      while (queue.length) {
+        const name = queue.shift(),
+          check = checker(name);
+        try {
+          await SUITES[name](browser, check);
+        } catch (e) {
+          check(
+            'stopped early: ' +
+              e.message.split('\n')[0] +
+              ' ' +
+              (e.stack.match(/run\.js:\d+/g) || []).slice(0, 3).join(' '),
+            false,
+          );
+        }
+        results.push(check);
       }
-      return check;
     }),
   );
   await browser.close();

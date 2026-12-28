@@ -1,6 +1,20 @@
 /* Heft: state, training rules, screens and actions. The lifts live in lifts.js, the figure in figure.js,
    the Learn tab in learn.js, warm-ups in moves.js and the camera coach in coach.js. */
-import { AREA, L, KIT, PLAN, MUSCLE, NEEDS, DAYS, covers, dayOf, alternatives } from './lifts.js';
+import {
+  AREA,
+  L,
+  KIT,
+  PLAN,
+  MUSCLE,
+  NEEDS,
+  DAYS,
+  RELATION,
+  covers,
+  dayOf,
+  alternatives,
+  relation,
+  changes,
+} from './lifts.js';
 import { VOICES, chosen, speak, warm } from './voice.js';
 const $ = (i) => document.getElementById(i),
   esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -30,6 +44,8 @@ const blank = () => ({
   lift: 'rdl',
   who: 'me',
   knee: {},
+  cues: {},
+  hex: 55 / 2.2046226,
 });
 const save = () => {
   mem = JSON.stringify(S);
@@ -105,13 +121,14 @@ function target(p, e) {
     w = Math.max(...a.sets.map((s) => s.w)),
     top = a.sets.filter((s) => s.w >= w - 0.01),
     min = Math.min(...top.map((s) => s.r)),
-    left = Math.min(...top.map((s) => s.e)),
+    rated = top.map((s) => s.e).filter((v) => v != null),
+    /* reps left counts only when it was entered */
+    left = rated.length ? Math.min(...rated) : 1,
     out = { w, r: lo, why: '' },
     inc = toK(stepOf(e));
   const down = (k) => (w ? Math.max(0, Math.min(w - inc, snap(w * k, e))) : 0);
   if (p === 'me' && S.knee[e] > a.t) {
-    out.w = down(0.9);
-    out.why = 'Your knee noticed this last time, so it drops back.';
+    out.why = 'You flagged your knee here last time. Start light and see how it feels.';
   } else if (Date.now() - a.t > 21 * DAY) {
     out.w = down(0.9);
     out.why = 'Three weeks or more since the last one. Ease back in.';
@@ -121,14 +138,14 @@ function target(p, e) {
       out.why = 'You hit ' + hi + ' on every set, so the weight goes up.';
     } else {
       out.r = hi;
-      out.why = 'Top of the range. Slow it down, or swap to a harder move.';
+      out.why = 'Top of the range. Slow it down, or add a pause.';
     }
   } else if (min < lo) {
     const b = h[1],
       again = b && Math.min(...b.sets.map((s) => s.r)) < lo && Math.max(...b.sets.map((s) => s.w)) >= w - 0.01;
     if (again && w) {
       out.w = down(0.9);
-      out.why = 'Short of ' + lo + ' twice running. Step back and build again.';
+      out.why = 'Short of ' + lo + ' twice running. Heft suggests a step back. Change it if you know why.';
     } else out.why = 'Same weight. Get every set to ' + lo + ' first.';
   } else {
     out.r = Math.min(hi, min + (left >= 1 ? u : 0));
@@ -144,7 +161,8 @@ function target(p, e) {
   }
   return out;
 }
-const e1 = (s) => s.w * (1 + (s.r + Math.min(s.e, 4)) / 30);
+/* estimated max from the logged weight and reps alone, so a guess at reps left never moves the chart */
+const e1 = (s) => s.w * (1 + s.r / 30);
 const best = (sets) => Math.max(...sets.map(e1));
 const lastWeight = () => [...S.weight].sort((a, b) => b.t - a.t)[0]?.kg,
   weightAt = (t) => [...S.weight].sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0]?.kg;
@@ -263,7 +281,11 @@ function tidy(j) {
         .filter(([p]) => known(p))
         .map(([p, a]) => [
           p,
-          list(a).map((x) => ({ w: Math.max(0, num(x?.w)), r: whole(x?.r, 1, 999, 1), e: whole(x?.e, 0, 4, 0) })),
+          list(a).map((x) => ({
+            w: Math.max(0, num(x?.w)),
+            r: whole(x?.r, 1, 999, 1),
+            e: x?.e == null ? null : whole(x.e, 0, 4, 0),
+          })),
         ]),
     );
   const lifts = (a) =>
@@ -355,7 +377,7 @@ function tidy(j) {
           rest: {},
           w: Math.max(0, num(s.act.w)),
           r: whole(s.act.r, 1, 999, 1),
-          e: whole(s.act.e, 0, 4, 2),
+          last: null,
           rpe: whole(s.act.rpe, 1, 10, 5),
           fin: num(s.act.fin),
           open: !!s.act.open,
@@ -373,11 +395,19 @@ function tidy(j) {
   if (s.voice !== false && !VOICES[s.voice]) delete s.voice;
   delete s.undo;
   s.knee = Object.fromEntries(Object.entries(s.knee || {}).filter(([k, v]) => L[k] && Number.isFinite(+v)));
-  s.quiz = Object.fromEntries(
-    Object.entries(s.quiz || {})
-      .filter(([k]) => L[k])
-      .map(([k, v]) => [k, whole(v, 0, 3, 0)]),
+  delete s.quiz;
+  s.cues = Object.fromEntries(
+    Object.entries(s.cues || {})
+      .filter(([k, v]) => L[k] && typeof v === 'string')
+      .map(([k, v]) => [k, txt(v, 80)]),
   );
+  s.seen = Object.fromEntries(
+    Object.entries(s.seen || {})
+      .filter(([, v]) => Number.isFinite(+v))
+      .slice(-200),
+  );
+  s.turn = whole(s.turn, 0, 1e6, 0);
+  s.hex = num(s.hex) > 10 && num(s.hex) < 60 ? num(s.hex) : 55 / LB;
   return s;
 }
 function load() {
@@ -407,10 +437,7 @@ function load() {
   save();
 }
 /* ---------- pictures */
-const barOf = (e) => {
-  const hb = L[e].bar;
-  return hb ? (lbs() ? hb : Math.round(hb / LB / 2.5) * 2.5) : lbs() ? 45 : 20;
-};
+const barOf = (e) => (L[e].bar ? Math.round(toU(S.hex) * 2) / 2 : lbs() ? 45 : 20);
 function plates(k, e) {
   const bar = barOf(e),
     set = lbs() ? [45, 35, 25, 10, 5, 2.5] : [20, 15, 10, 5, 2.5, 1.25];
@@ -545,7 +572,6 @@ function plan() {
     ids = P.ex.map((e) => e[0]),
     kind = DAYS[P.type] ? P.type : dayOf(ids),
     cov = covers(kind, ids),
-    met = cov.filter((c) => c.met).length,
     undo = S.undo?.k === k;
   return `<div class="scr"><div class="field"><div class="w"><h1 class="h1s">${S.days} days a week</h1><div class="row wrap" style="margin-top:12px">${[2, 3].map((n) => chip('days', n, S.days === n, n + ' days')).join('')}<button class="chip" data-a="sheet" data-v="light" aria-pressed="${light()}">${light() ? 'Lighter week on' : 'Lighter week'}</button></div></div></div>
   <div class="pad fill"><div class="scroll" role="group" aria-label="Session">${ks.map((o) => `<button class="chip sm" data-a="pt" data-v="${o}" aria-pressed="${o === k}">${esc(S.plan[o].name)}</button>`).join('')}</div>
@@ -554,7 +580,18 @@ function plan() {
     1,
   )} min. Tap a lift to change it.</p>
   <div>${P.ex.map(([e, n], i) => `<button class="rowl" data-a="edit" data-v="${k}:${i}"><img class="th" data-th="${e}" alt=""><b class="one">${L[e].n}</b><span class="n">${n} × ${L[e].r.join('–')}${L[e].u || ''}</span></button>`).join('')}</div>
-  <div class="row wrap" style="gap:6px;margin-top:10px"><button class="need kind" data-a="ptype" data-v="${k}" aria-label="Kind of day: ${DAYS[kind][0]}. Tap to change">${DAYS[kind][0]} ▾</button><b class="s">${met} of ${cov.length}</b>${cov.map((c) => (c.met ? `<span class="need ok">${c.label}</span>` : `<button class="need" data-a="add" data-v="${k}:${c.need}" aria-label="Missing: ${c.label}. Tap to add one">+ ${c.label}</button>`)).join('')}</div>
+  <div class="row wrap" style="gap:6px;margin-top:10px"><button class="need kind" data-a="ptype" data-v="${k}" aria-label="Kind of day: ${DAYS[kind][0]}. Tap to change">${DAYS[kind][0]} ▾</button>${cov
+    .map((c) => {
+      if (c.met) return `<span class="need ok">${c.label}</span>`;
+      /* a day does not have to hold everything: say where else in the week it is */
+      const other = ks.find(
+        (o) => o !== k && o !== 'X' && NEEDS[c.need][1].some((i) => S.plan[o].ex.some((e) => e[0] === i)),
+      );
+      return other
+        ? `<span class="need else">${c.label}: ${esc(S.plan[other].name)}</span>`
+        : `<button class="need" data-a="add" data-v="${k}:${c.need}" aria-label="${c.label} is not in your week. Tap to add one">+ ${c.label}</button>`;
+    })
+    .join('')}</div>
   <div class="tiles" style="grid-template-columns:repeat(${k === 'X' ? 4 : 3},1fr);margin-top:auto;padding-top:10px"><button data-a="add" data-v="${k}">Add a lift</button><button data-a="${undo ? 'unvary' : 'vary'}" data-v="${k}">${undo ? 'Undo' : 'Vary it'}</button>${k === 'X' ? '<button data-a="dropX">Remove</button>' : ''}<button data-a="nextUp" data-v="${k}" style="background:var(--ink);color:var(--bg)">Do this next</button></div></div></div>`;
 }
 const trendW = () => {
@@ -583,6 +620,8 @@ function change() {
     if (old !== h[0]) r.push(best(h[0].sets) / best(old.sets) - 1);
   }
   return {
+    n: r.length,
+    up: r.filter((v) => v > 0.01).length,
     s: r.length ? r.reduce((a, b) => a + b) / r.length : null,
     w: z && o && z !== o ? z.y - o.y : null,
     wk: z && o && z !== o ? ((z.y - o.y) / ((z.t - o.t) / (7 * DAY)) / z.y) * 100 : null,
@@ -590,18 +629,8 @@ function change() {
 }
 function progress() {
   const c = change(),
-    head =
-      c.s === null
-        ? 'Your progress'
-        : c.s > 0.01
-          ? c.w < -0.3
-            ? 'Stronger and lighter'
-            : 'Getting stronger'
-          : c.w < -0.3 && c.s > -0.02
-            ? 'Lighter, strength held'
-            : c.s < -0.02
-              ? 'Strength has dipped'
-              : 'Holding steady',
+    five = S.log.filter((s) => Date.now() - s.t < 35 * DAY),
+    head = 'The last five weeks',
     t = S.pg || 's',
     kg = lastWeight();
   let body = '';
@@ -612,18 +641,16 @@ function progress() {
     S.log
       .filter((s) => Date.now() - s.t < 7 * DAY)
       .forEach((s) => s.ex.forEach((x) => (vol[L[x.id].a] = (vol[L[x.id].a] || 0) + (x.sets.me?.length || 0))));
-    body = `${S.people.length > 1 ? `<div class="scroll" style="margin-bottom:8px">${S.people.map((p) => `<button class="chip sm" data-a="who" data-v="${p.id}" aria-pressed="${S.who === p.id}">${esc(p.name)}</button>`).join('')}</div>` : ''}${done.length ? `<label><span class="s">Estimated one-rep max, ${S.unit}</span><select id="liftSel">${done.map((e) => `<option value="${e}" ${e === S.lift ? 'selected' : ''}>${L[e].n}</option>`).join('')}</select></label><svg id="c1" data-h="${$('view').clientHeight < 620 ? 80 : 136}" role="img" aria-label="Estimated one-rep max over time" style="margin-top:8px"></svg>` : '<p class="mute" style="padding-block:14px">Log a few sessions and your lifts chart here.</p>'}
-    <div style="margin-top:auto;padding-top:8px"><p class="s b">Hard sets, last 7 days <span class="mute" style="font-weight:500">(red mark is 5)</span></p>${Object.keys(
-      AREA,
-    )
+    body = `${S.people.length > 1 ? `<div class="scroll" style="margin-bottom:8px">${S.people.map((p) => `<button class="chip sm" data-a="who" data-v="${p.id}" aria-pressed="${S.who === p.id}">${esc(p.name)}</button>`).join('')}</div>` : ''}${done.length ? `<label><span class="row sp s">Estimated max, ${S.unit}, not a lift you did <button class="link" style="min-height:28px" data-a="lcard" data-v="max">How?</button></span><select id="liftSel">${done.map((e) => `<option value="${e}" ${e === S.lift ? 'selected' : ''}>${L[e].n}</option>`).join('')}</select></label><svg id="c1" data-h="${$('view').clientHeight < 620 ? 70 : 136}" role="img" aria-label="Estimated one-rep max over time" style="margin-top:8px"></svg>` : '<p class="mute" style="padding-block:14px">Log a few sessions and your lifts chart here.</p>'}
+    <div style="margin-top:auto;padding-top:8px"><p class="s b">Hard sets, last 7 days</p>${Object.keys(AREA)
       .map(
         (a) =>
-          `<div class="row" style="min-height:25px"><span class="s" style="width:132px;flex:none">${AREA[a]}</span><span class="bar grow" style="margin:0;height:12px"><i style="width:${Math.min(100, (vol[a] || 0) * 10)}%"></i><u style="left:50%"></u></span><b class="n" style="width:26px;font-size:15px">${vol[a] || 0}</b></div>`,
+          `<div class="row" style="min-height:25px"><span class="s" style="width:132px;flex:none">${AREA[a]}</span><span class="bar grow" style="margin:0;height:12px"><i style="width:${Math.min(100, (vol[a] || 0) * 10)}%"></i></span><b class="n" style="width:26px;font-size:15px">${vol[a] || 0}</b></div>`,
       )
       .join('')}</div>`;
   }
   if (t === 'b')
-    body = `<svg id="c2" data-h="170" role="img" aria-label="Body weight trend"></svg><p style="margin-top:10px">${c.wk === null ? 'Weigh in a few mornings a week. The line smooths out the daily noise.' : c.wk < -1 ? 'You are losing more than 1% a week. Eat a little more, or strength is likely to pay for it.' : c.wk < -0.1 ? `Losing about ${f1(-c.wk)}% a week. A slow pace like this helps you keep muscle. Up to about 1% a week is usually fine.` : 'The trend is level or rising. If you want to lose, trim food slightly before adding more training.'}</p>${kg ? `<p class="s" style="margin-top:6px">Protein to aim for: about ${Math.round(kg * 1.6)} g a day (1.6 g per kg).</p>` : ''}<button class="btn p full" style="margin-top:auto" data-a="sheet" data-v="weigh">Add body weight</button>`;
+    body = `<svg id="c2" data-h="170" role="img" aria-label="Body weight trend"></svg><p style="margin-top:10px">${c.wk === null ? 'Weigh in a few mornings a week. The line smooths out the daily noise.' : c.wk < -1 ? 'That is more than 1% a week, which is quick for someone in hard training. Consider eating more.' : c.wk < -0.1 ? `Down about ${f1(-c.wk)}% a week. Slow is good: it leaves room to train and recover.` : 'The trend is level or rising. Muscle and food both show up here, so read it beside your lifts.'}</p>${kg ? `<p class="s" style="margin-top:6px">A common protein target for people who lift is about ${Math.round(kg * 1.6)} g a day at your weight.</p>` : ''}<button class="btn p full" style="margin-top:auto" data-a="sheet" data-v="weigh">Add body weight</button>`;
   if (t === 'e') {
     const ts = [...S.tests].sort((a, b) => b.t - a.t),
       bestT = Math.max(1, ...ts.map(watts));
@@ -666,7 +693,7 @@ function progress() {
         .join('') || '<p class="mute" style="padding-block:10px">Your sessions will collect here.</p>'
     }</div>`;
   }
-  return `<div class="scr${t === 'h' ? ' fixed' : ''}"><div class="field"><div class="w"><h1 class="h1s">${head}</h1><div class="two" style="margin-top:8px"><div><div class="big" style="font-size:40px">${c.s === null ? '–' : (c.s > 0 ? '+' : '') + f1(c.s * 100) + '%'}</div><b class="s">Strength, five weeks</b></div><div><div class="big" style="font-size:40px">${c.w === null ? '–' : (c.w > 0 ? '+' : '') + f1(toU(c.w))}<small>${S.unit}</small></div><b class="s">Body weight trend</b></div></div></div></div>
+  return `<div class="scr${t === 'h' ? ' fixed' : ''}"><div class="field"><div class="w"><h1 class="h1s">${head}</h1><div class="two" style="margin-top:8px"><div><div class="big" style="font-size:40px">${five.length}</div><b class="s">${five.length === 1 ? 'Session' : 'Sessions'}</b></div><div><div class="big" style="font-size:40px">${c.up}<small>of ${c.n}</small></div><b class="s">Lifts going up</b></div></div></div></div>
   <div class="pad fill"><div class="segt" role="group" aria-label="Section">${[
     ['s', 'Strength'],
     ['b', 'Body'],
@@ -688,6 +715,7 @@ function more() {
     ],
     S.unit,
   )}</div>
+  <button class="rowl" style="min-height:52px" data-a="sheet" data-v="hex"><b>Hex bar weight</b><span class="n">${f1(Math.round(toU(S.hex) * 2) / 2)} ${S.unit}</span></button>
   <div style="padding-block:10px;border-bottom:1px solid var(--line)"><b>Voice</b><div class="segt" style="margin-top:8px">${[
     ...Object.entries(VOICES),
     ['', 'Off'],
@@ -725,7 +753,6 @@ function prep() {
     d = x.sets[p]?.at(-1);
   a.w = d ? d.w : g.w;
   a.r = d ? (L[x.id].u ? d.r : Math.min(g.r, d.r)) : g.r;
-  a.e = 2;
 }
 function gymDraw() {
   const a = A(),
@@ -759,10 +786,12 @@ function gymDraw() {
       : '';
   const old = [...S.log].sort((m, q) => q.t - m.t).flatMap((z) => z.ex.filter((q) => q.id === x.id)),
     note = noteFor(x),
-    cue = old.flatMap((q) => q.cues || []).find((q) => q.p === p)?.c;
+    cue = (p === 'me' && S.cues[x.id]) || old.flatMap((q) => q.cues || []).find((q) => q.p === p)?.c,
+    /* the set just logged, whose reps left can still be filled in */
+    was = a.last && a.ex[a.last.i]?.sets[a.last.p]?.at(-1);
   const info = [
-    note && `<b>Note:</b> ${esc(note)}`,
     cue && `<b>Remember:</b> ${esc(cue)}`,
+    note && `<b>Note:</b> ${esc(note)}`,
     (h
       ? 'Last time, ' +
         ds(h.t) +
@@ -774,7 +803,7 @@ function gymDraw() {
     warm && `<b>Warm up:</b> ${warm}`,
   ]
     .filter(Boolean)
-    .map((t) => `<p class="clamp">${t}</p>`)
+    .map((t) => `<span class="clamp">${t}</span>`)
     .join('');
   el.innerHTML = `<div class="field ${rs ? 'blue' : ''}"><div class="w"><div class="row sp"><button class="link" data-a="hide">Close</button><span class="b" id="clk">${mmss((Date.now() - a.t) / 1e3)}</span><button class="link" data-a="end">Finish</button></div>
   <div class="steps">${a.ex.map((q, i) => `<button data-a="go" data-v="${i}" class="${i === a.i ? 'c' : full(q) ? 'd' : ''}" aria-label="${L[q.id].n}"></button>`).join('')}</div>
@@ -785,16 +814,22 @@ function gymDraw() {
       ? `<div class="big" id="rst" role="timer" style="margin-top:6px">${mmss((a.rest[p] - Date.now()) / 1e3 + 0.9)}</div><p style="margin-top:8px;font-size:19px"><b>${done ? 'All sets done' : 'Next: ' + tgt(x.id, { w: a.w, r: a.r })}</b>${grp && !done ? ', ' + esc(person(p)) : ''}</p><div class="row" style="margin-top:12px"><button class="btn k" data-a="plus">+30 s</button><button class="btn k grow" data-a="skip">Skip rest</button></div><div class="pic">${done ? '' : pic(a.w, x.id, 1)}</div>`
       : `<div class="row" style="align-items:baseline;gap:12px;margin-top:6px">${a.w ? `<div class="big">${wt(a.w)}<small>${S.unit}${X.q === 'db' && !X.one ? ' each' : ''}</small></div><b class="xr">× ${a.r}${u ? ' s' : ''}</b>` : `<div class="big">${a.r}<small>${u ? 'seconds' : 'reps'}</small></div>`}</div><div class="pic">${pic(a.w, x.id)}</div>`
   }
-  <div class="info">${info}</div></div></div>
+  <button class="info" data-a="sheet" data-v="why" aria-label="Why this target?">${info}</button></div></div>
   <div class="ctl">${n ? `<div class="scroll" role="group" aria-label="Sets logged. Tap one to redo it">${x.sets[p].map((s, i) => `<button class="chip sm" data-a="undo" data-v="${i}" aria-label="Redo set ${i + 1}">${tgt(x.id, s)}</button>`).join('')}</div>` : ''}
+  ${
+    was
+      ? `<div class="row"><span class="s b" style="flex:none;width:76px;line-height:1.15">${grp ? esc(a.last.p === 'me' ? 'You' : person(a.last.p)) + ', how' : 'How'} many ${u ? 'seconds' : 'reps'} left?</span><div class="seg grow">${[0, 1, 2, 3, 4].map((v) => `<button data-a="e" data-v="${v}" aria-pressed="${was.e === v}">${v === 4 ? '4+' : v}</button>`).join('')}</div></div>`
+      : ''
+  }
   ${
     done
       ? `<button class="btn p full" data-a="next">${a.ex.every(full) ? 'Finish workout' : 'Next lift'}</button>`
-      : `<div class="two">${X.q !== 'bw' ? `<div class="stepr"><button data-a="w" data-v="-1" aria-label="Less weight">−</button><button class="ty" data-a="type" data-v="w" aria-label="Type the weight"><b>${wt(a.w)}</b><span>${S.unit}</span></button><button data-a="w" data-v="1" aria-label="More weight">+</button></div>` : ''}<div class="stepr" ${X.q === 'bw' ? 'style="grid-column:1/-1"' : ''}><button data-a="r" data-v="-1" aria-label="Fewer">−</button><button class="ty" data-a="type" data-v="r" aria-label="Type the number"><b>${a.r}</b><span>${u ? 'seconds' : 'reps'}</span></button><button data-a="r" data-v="1" aria-label="More">+</button></div></div>
-  <div class="row"><span class="s b" style="flex:none;width:62px;line-height:1.15">${u ? 'How much left?' : 'Reps you had left'}</span><div class="seg grow">${[0, 1, 2, 3, 4].map((v) => `<button data-a="e" data-v="${v}" aria-pressed="${a.e === v}">${v === 4 ? '4+' : v}</button>`).join('')}</div></div>
+      : rs
+        ? ''
+        : `<div class="two">${X.q !== 'bw' ? `<div class="stepr"><button data-a="w" data-v="-1" aria-label="Less weight">−</button><button class="ty" data-a="type" data-v="w" aria-label="Type the weight"><b>${wt(a.w)}</b><span>${S.unit}</span></button><button data-a="w" data-v="1" aria-label="More weight">+</button></div>` : ''}<div class="stepr" ${X.q === 'bw' ? 'style="grid-column:1/-1"' : ''}><button data-a="r" data-v="-1" aria-label="Fewer">−</button><button class="ty" data-a="type" data-v="r" aria-label="Type the number"><b>${a.r}</b><span>${u ? 'seconds' : 'reps'}</span></button><button data-a="r" data-v="1" aria-label="More">+</button></div></div>
   <button class="btn p full" data-a="log">Log set${grp ? ' for ' + esc(p === 'me' ? 'you' : person(p)) : ''}</button>`
   }
-  <div class="tiles" style="grid-template-columns:repeat(4,1fr)"><button data-a="how" data-v="${x.id}">Show me</button>${COACHED.includes(x.id) ? `<button data-a="coach" data-v="${x.id}">Coach</button>` : '<button data-a="note">Note</button>'}<button data-a="swap">Swap</button><button data-a="sheet" data-v="more">More</button></div></div>`;
+  <div class="tiles" style="grid-template-columns:repeat(4,1fr)"><button data-a="how" data-v="${x.id}">Show me</button><button data-a="swap">Swap</button><button data-a="note">Note</button><button data-a="sheet" data-v="more">More</button></div></div>`;
 }
 function summary(s) {
   return (
@@ -834,16 +869,42 @@ function finish() {
 }
 /* ---------- sheets */
 /* a lift in a list: a small still of it, its name, what it works and the kit it needs */
-const liftRow = (cl, e) =>
-    `<button class="li" data-a="${cl}" data-v="${e}" style="justify-content:flex-start"><img class="th" data-th="${e}" alt=""><span><b>${L[e].n}</b><br><span class="s mute">${L[e].m.map((m) => MUSCLE[m]).join(', ')}. ${KIT[L[e].q]}</span></span></button>`,
-  opts = (cl, ids) => ids.map((e) => liftRow(cl, e)).join('');
+const liftRow = (cl, e, sub) =>
+    `<button class="li" data-a="${cl}" data-v="${e}" style="justify-content:flex-start"><img class="th" data-th="${e}" alt=""><span><b>${L[e].n}</b><br><span class="s mute">${sub ?? `${L[e].m.map((m) => MUSCLE[m]).join(', ')}. ${L[e].kit || KIT[L[e].q]}`}</span></span></button>`,
+  opts = (cl, ids) => ids.map((e) => liftRow(cl, e)).join(''),
+  /* swaps, grouped by how close they are, each with what it changes */
+  swaps = (cl, from, skip = []) =>
+    ['same', 'similar', 'other']
+      .map((g) => {
+        const l = alternatives(from)
+          .filter((i) => relation(from, i) === g && !skip.includes(i))
+          .slice(0, g === 'other' ? 4 : 8);
+        return l.length
+          ? `<div><h3>${RELATION[g]}</h3>${l.map((e) => liftRow(cl, e, changes(from, e) || L[e].kit || KIT[L[e].q])).join('')}</div>`
+          : '';
+      })
+      .join('');
 const dateF = (t) =>
     `<label>Date<input id="fDate" type="date" value="${iso(t || Date.now())}" max="${iso(Date.now())}"></label>`,
   X_ = '<button class="link" data-a="close">Close</button>';
+const cueOn = (x, p) => p === 'me' && !!S.cues[x.id];
 const SH = {
+  why: () => {
+    const a = A(),
+      x = cur(),
+      g = target(a.p, x.id),
+      h = hist(a.p, x.id)[0],
+      [lo, hi] = L[x.id].r,
+      u = L[x.id].u ? 'seconds' : 'reps';
+    return `<h2>Why ${tgt(x.id, g)}?</h2><p>${h ? `Last time, ${ds(h.t)}, you logged ${h.sets.map((s) => tgt(x.id, s) + (s.e == null ? '' : ` with ${s.e === 4 ? '4 or more' : s.e} left`)).join('; ')}.` : 'There is nothing in your log for this lift yet.'} ${g.why}</p><p><b>The range is ${lo} to ${hi} ${u}.</b> Reach the top on every set and the weight goes up a step. This is Heft's own rule, and you can change the weight whenever you like.</p><p><b>Rest is ${mmss(L[x.id].rest)}.</b> Longer rests help you repeat the set. Take more if you need it.</p><button class="btn" data-a="toLesson" data-v="8">How Heft decides</button>${X_}`;
+  },
+  hurt: () =>
+    `<h2>Stop for a moment</h2><p>Check the setup: seat, box, feet, weight. Then try something comfortable that you already know, or leave this lift for today.</p><p>Do not push through sharp or worsening pain. If it keeps coming back, get it looked at. Do not wait if the knee locks, gives way, swells badly or cannot take your weight.</p><button class="btn p" data-a="swap">See other lifts</button>${X_}`,
+  hex: () =>
+    `<h2>Your hex bar</h2><p>Hex bars vary. Look for a number on yours, or ask at the desk.</p><label>Weight of the empty bar, ${S.unit}<input id="fHex" inputmode="decimal" value="${f1(Math.round(toU(S.hex) * 2) / 2)}"></label><button class="btn p" data-a="setHex">Save</button>${X_}`,
   how: (v) => {
     const x = L[v];
-    return `<div class="demo"><canvas id="dc" role="img" aria-label="Moving 3D demonstration of the ${x.n.toLowerCase()}"></canvas></div><div class="row wrap sp"><span class="s mute">Drag to turn. Black works hardest, hatched helps.</span><button class="chip" data-a="slow" aria-pressed="false">Slow</button></div><h2>${x.n}</h2><p>${x.set}</p><ol>${x.c.map((c) => `<li>${c}</li>`).join('')}</ol>${x.k && ['legs', 'hinge'].includes(x.a) ? `<p><b>For your knees:</b> ${x.k}</p>` : ''}<p class="s mute">${KIT[x.q]}. ${x.r.join(' to ')} ${x.u ? 'seconds' : 'reps'}, rest about ${mmss(x.rest)}.</p>${A()?.open && COACHED.includes(v) ? `<button class="btn" data-a="coach" data-v="${v}">Coach me with the camera</button>` : ''}<a class="link" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('how to ' + x.n + ' form')}">See real people do it</a>${X_}`;
+    return `<div class="demo"><canvas id="dc" role="img" aria-label="Moving 3D demonstration of the ${x.n.toLowerCase()}"></canvas></div><div class="row wrap sp"><span class="s mute">Drag to turn. Main muscles in black, supporting ones hatched.</span><button class="chip" data-a="slow" aria-pressed="false">Slow</button></div><h2>${x.n}</h2><p>${x.set}</p><ol>${x.c.map((c) => `<li>${c}</li>`).join('')}</ol>${x.k && ['legs', 'hinge'].includes(x.a) ? `<p><b>For your knees:</b> ${x.k}</p>` : ''}<p class="s mute">${KIT[x.q]}. ${x.r.join(' to ')} ${x.u ? 'seconds' : 'reps'}, rest about ${mmss(x.rest)}.</p>${A()?.open && COACHED.includes(v) ? `<button class="btn" data-a="coach" data-v="${v}">Rep counter (experimental)</button>` : ''}<a class="link" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('how to ' + x.n + ' form')}">See real people do it</a>${X_}`;
   },
   type: (v) =>
     `<h2>${v === 'w' ? 'Weight, ' + S.unit : L[cur().id].u ? 'Seconds' : 'Reps'}</h2><input id="fNum" inputmode="decimal" autocomplete="off" aria-label="Number" value="${v === 'w' ? wt(A().w) : A().r}"><button class="btn p" data-a="setNum" data-v="${v}">Set</button>${X_}`,
@@ -853,29 +914,27 @@ const SH = {
     const weeks = new Set(S.log.filter((s) => !s.light).map((s) => Math.floor((Date.now() - s.t) / (7 * DAY))));
     let run = 0;
     while (weeks.has(run)) run++;
-    return `<h2>Lighter week</h2><p>Weights drop about 10% and each lift loses a set, for seven days. ${light() ? 'It is on until ' + ds(S.lightUntil) + '.' : run >= 6 ? `You have trained ${run} weeks in a row, so this is a good time.` : `You have trained ${run} ${run === 1 ? 'week' : 'weeks'} in a row. Every six to eight weeks is a sensible habit, or sooner if you feel worn down.`}</p><button class="btn p" data-a="light">${light() ? 'End lighter week' : 'Start a lighter week'}</button>${X_}`;
+    return `<h2>Lighter week</h2><p>Weights drop about 10% and each lift loses a set, for seven days. ${light() ? 'It is on until ' + ds(S.lightUntil) + '.' : run >= 6 ? `You have trained ${run} weeks in a row, so this is a good time.` : `You have trained ${run} ${run === 1 ? 'week' : 'weeks'} in a row. There is no fixed timetable. Take one when you feel worn down or life is busy.`}</p><button class="btn p" data-a="light">${light() ? 'End lighter week' : 'Start a lighter week'}</button>${X_}`;
   },
   rm: (v) =>
     `<h2>Remove ${esc(person(v))}?</h2><p>Their past sets stay in your sessions.</p><button class="btn p" data-a="rmPerson" data-v="${v}">Remove</button>${X_}`,
   about: () =>
-    `<h2>About Heft</h2><p><b>Your watch and Strava.</b> Let the watch run on whatever setting it is on. Your sets and weights live here, and the finish screen gives you a summary to paste into Strava.</p><p><b>Camera coach.</b> Counts reps and gives short cues on twelve lifts, using body tracking on the phone. Nothing is recorded. Check the rules on cameras at your gym first.</p><p><b>Credits.</b> The warm-up and mobility animations are from Desk Break by Shlomy Reshef, used under the MIT licence. 3D drawing by three.js. Body tracking by MediaPipe.</p>${X_}`,
+    `<h2>About Heft</h2><p><b>Your watch and Strava.</b> Let the watch run on whatever setting it is on. Your sets and weights live here, and the finish screen gives you a summary to paste into Strava.</p><p><b>Rep counter.</b> An experiment. It counts reps on twelve lifts by watching you through the camera, and it can be wrong. It has not been tested on many people. Nothing is recorded. Check the rules on cameras at your gym first.</p><p><b>Credits.</b> The warm-up and mobility animations are from Desk Break by Shlomy Reshef, used under the MIT licence. 3D drawing by three.js. Body tracking by MediaPipe.</p>${X_}`,
   more: () => {
     const a = A(),
       x = cur(),
       p = a.p;
-    return `<h2>${L[x.id].n}</h2><div><button class="li" data-a="note"><b>${x.note ? 'Edit your note' : 'Add a note for next time'}</b></button>${p === 'me' && ['legs', 'hinge'].includes(L[x.id].a) ? `<button class="li" data-a="knee"><b>${x.knee ? 'Knee is fine after all' : 'Knee hurts'}</b></button>` : ''}<button class="li" data-a="extra"><b>Add a set</b></button><button class="li" data-a="sheet" data-v="join"><b>Someone joined</b></button>${p !== 'me' ? `<button class="li" data-a="out"><b>Stop logging ${esc(person(p))}</b></button>` : ''}</div>${X_}`;
+    return `<h2>${L[x.id].n}</h2><div><button class="li" data-a="note"><b>${x.note ? 'Edit your note' : 'Add a note for next time'}</b></button>${cueOn(x, p) ? '<button class="li" data-a="dropCue"><b>Stop reminding me</b></button>' : ''}<button class="li" data-a="sheet" data-v="why"><b>Why this target?</b></button>${COACHED.includes(x.id) ? `<button class="li" data-a="coach" data-v="${x.id}"><b>Rep counter</b><span class="s mute">Experimental</span></button>` : ''}${p === 'me' && ['legs', 'hinge'].includes(L[x.id].a) ? `<button class="li" data-a="knee"><b>${x.knee ? 'Knee is fine after all' : 'Knee hurts'}</b></button>` : ''}<button class="li" data-a="extra"><b>Add a set</b></button><button class="li" data-a="sheet" data-v="join"><b>Someone joined</b></button>${p !== 'me' ? `<button class="li" data-a="out"><b>Stop logging ${esc(person(p))}</b></button>` : ''}</div>${X_}`;
   },
-  swap: () =>
-    `<h2>Use this instead</h2><p class="mute">These do the same job, closest first.</p><div>${opts('doSwap', alternatives(cur().id).slice(0, 8))}</div>${X_}`,
+  swap: () => `<h2>Swap ${L[cur().id].n.toLowerCase()}</h2>${swaps('doSwap', cur().id)}${X_}`,
   edit: (v) => {
     const [k, i] = v.split(':'),
       [e, n] = S.plan[k].ex[i] || [];
     if (!e) return X_;
-    return `<h2>${L[e].n}</h2><div class="stepr"><button data-a="sets" data-v="-1" aria-label="Fewer sets">−</button><div><b>${n}</b><span>sets</span></div><button data-a="sets" data-v="1" aria-label="More sets">+</button></div><div class="row wrap"><button class="btn" data-a="how" data-v="${e}">How to do it</button><button class="btn" data-a="rmEx">Remove</button></div><h3>Swap for</h3><div>${opts(
+    return `<h2>${L[e].n}</h2><div class="stepr"><button data-a="sets" data-v="-1" aria-label="Fewer sets">−</button><div><b>${n}</b><span>sets</span></div><button data-a="sets" data-v="1" aria-label="More sets">+</button></div><div class="row wrap"><button class="btn" data-a="how" data-v="${e}">How to do it</button><button class="btn" data-a="rmEx">Remove</button></div><div>${swaps(
       'planSwap',
-      alternatives(e)
-        .filter((i) => !S.plan[k].ex.some((x) => x[0] === i))
-        .slice(0, 8),
+      e,
+      S.plan[k].ex.map((x) => x[0]),
     )}</div>${X_}`;
   },
   add: (v) => {
@@ -1154,6 +1213,7 @@ const nextP = () => {
 };
 const goEx = (i) => {
   const a = A();
+  a.last = null;
   a.i = i;
   a.p = a.who.find((p) => cnt(cur(), p) < cur().n) || a.who[0];
   a.rest = {};
@@ -1263,15 +1323,38 @@ const ACT = {
     gym();
     save();
   },
+  dropCue: () => {
+    delete S.cues[cur().id];
+    shut();
+    gym();
+    save();
+  },
+  setHex: () => {
+    const w = toK(num('fHex'));
+    if (!(w > 10 && w < 60)) return toast('Check the weight');
+    S.hex = w;
+    shut();
+    draw();
+    toast('Saved');
+  },
+  toLesson: (v) => {
+    shut();
+    if (S.act?.open) ACT.hide();
+    ACT.lles?.(v);
+  },
+  /* how many reps were left in the set just logged. Tap again to clear it. */
   e: (v) => {
-    A().e = +v;
+    const a = A(),
+      s = a.last && a.ex[a.last.i]?.sets[a.last.p]?.at(-1);
+    if (s) s.e = s.e === +v ? null : +v;
     gym();
     save();
   },
   log: () => {
     const a = A(),
       x = cur();
-    (x.sets[a.p] = x.sets[a.p] || []).push({ w: a.w, r: a.r, e: a.e });
+    (x.sets[a.p] = x.sets[a.p] || []).push({ w: a.w, r: a.r, e: null });
+    a.last = { i: a.i, p: a.p };
     const all = full(x);
     a.rest[a.p] = Date.now() + L[x.id].rest * 1e3;
     if (!all) nextP();
@@ -1283,7 +1366,7 @@ const ACT = {
       s = cur().sets[a.p].splice(+v, 1)[0];
     a.w = s.w;
     a.r = s.r;
-    a.e = s.e;
+    a.last = null;
     delete a.rest[a.p];
     gym();
     save();
@@ -1433,10 +1516,8 @@ const ACT = {
     else delete S.knee[x.id];
     gym();
     save();
-    if (x.knee) {
-      toast('Noted. This lift starts lighter next time.');
-      show('swap');
-    } else shut();
+    if (x.knee) show('hurt');
+    else shut();
   },
   out: () => {
     const a = A();
@@ -1521,7 +1602,10 @@ const ACT = {
     let n = 0;
     for (const e of P.ex) {
       const have = P.ex.map((x) => x[0]),
-        next = alternatives(e[0]).find((i) => !have.includes(i) && !before.some((b) => b[0] === i));
+        next = alternatives(e[0]).find(
+          (i) =>
+            relation(e[0], i) !== 'other' && i !== 'nordic' && !have.includes(i) && !before.some((b) => b[0] === i),
+        );
       if (next) {
         e[0] = next;
         n++;
@@ -1530,7 +1614,7 @@ const ACT = {
     if (!n) return toast('No other lifts left to try');
     S.undo = { k, ex: before };
     draw();
-    toast(`Changed ${n} ${n === 1 ? 'lift' : 'lifts'}. Same jobs, different moves.`);
+    toast(`Changed ${n} ${n === 1 ? 'lift' : 'lifts'}. Similar purpose, different moves.`);
   },
   unvary: (k) => {
     if (S.undo?.k === k) S.plan[k].ex = S.undo.ex;
@@ -1697,6 +1781,9 @@ let learn;
 import('./learn.js')
   .then((m) => {
     learn = m.create({
+      wt,
+      bar,
+      nextLifts: () => S.plan[nextKey()].ex.map((e) => e[0]),
       L,
       AREA,
       KIT,
