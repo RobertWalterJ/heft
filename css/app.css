@@ -1308,3 +1308,215 @@ body:has(#note) #toast {
     -webkit-line-clamp: 1;
   }
 }
+
+/* the calendar in Plan. The weeks share the height that is left, so four to six of them fit on one screen. */
+.month {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.dow,
+.month .mdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.dow {
+  padding-bottom: 4px;
+  font-size: 12px;
+  color: var(--mute);
+  text-align: center;
+}
+.month .mdays {
+  flex: 1 1 auto;
+  max-height: 400px;
+  grid-auto-rows: minmax(44px, 1fr);
+}
+.month .mdays button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px 4px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--soft);
+  text-align: left;
+}
+.month .mdays b {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  line-height: 1.15;
+}
+.month .mdays button span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  font-stretch: 66%;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.month .due {
+  background: var(--go) !important;
+  color: #0a0a0a;
+}
+.month .did {
+  background: var(--ink) !important;
+  color: var(--bg);
+}
+.month .now b {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 2px;
+}
+.month .mdays [aria-pressed='true'] {
+  outline: 3px solid var(--rest);
+  outline-offset: -1px;
+}
+.month b i,
+.month .key i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--rest);
+}
+.month .did b i {
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+.month .key {
+  display: flex;
+  gap: 16px;
+  padding-block: 6px 2px;
+}
+.month .key span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.month .key .did,
+.month .key .due {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+.picked .cal {
+  border: 0;
+}
+.picked .btn {
+  margin-top: 4px;
+}
+
+/* the week, laid out as columns */
+.wkg .cols {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 34px repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  min-height: 230px;
+  max-height: 520px;
+}
+.wkg .cols > * {
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+}
+.wkg .loose > * {
+  grid-template-rows: 40px 46px minmax(0, 1fr);
+}
+.wkg .cols button {
+  padding: 0;
+  border-radius: 8px;
+  background: var(--soft);
+  align-items: stretch;
+  text-align: center;
+}
+.wkg .cols [aria-pressed='true'] {
+  outline: 3px solid var(--rest);
+  outline-offset: -1px;
+}
+.wkg .head {
+  position: relative;
+  padding-top: 4px;
+  font-size: 12px;
+  line-height: 1.1;
+}
+.wkg .head b {
+  display: block;
+  font-size: 17px;
+}
+.wkg .head i {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rest);
+}
+.wkg .hours,
+.wkg .gut div {
+  position: relative;
+}
+.wkg .hours u {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--line);
+}
+.wkg .gut {
+  font-size: 11px;
+  color: var(--mute);
+}
+.wkg .gut em {
+  align-self: center;
+  font-style: normal;
+  line-height: 1.1;
+}
+.wkg .gut div span {
+  position: absolute;
+  transform: translateY(-50%);
+}
+.wkg .gut div span:first-child {
+  transform: none;
+}
+.wkg .block {
+  display: block;
+  min-height: 46px;
+  padding: 3px 2px;
+  overflow: hidden;
+  border-radius: 6px;
+  font-size: 11px;
+  font-stretch: 64%;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.wkg .hours .block {
+  position: absolute;
+  inset-inline: 1px;
+}
+.wkg .any .block {
+  margin-inline: 1px;
+  height: 46px;
+}
+.wkg .block b {
+  display: block;
+  font-size: 11px;
+  white-space: nowrap;
+}
+@container (max-height: 640px) {
+  .month .key {
+    display: none;
+  }
+  .month .mdays {
+    grid-auto-rows: minmax(40px, 1fr);
+  }
+  .picked .btn {
+    min-height: 44px;
+  }
+}

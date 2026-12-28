@@ -55,6 +55,8 @@ const blank = () => ({
   reports: [],
   gone: [],
   dates: {},
+  hours: {},
+  times: {},
   cues: {},
   hex: 55 / 2.2046226,
 });
@@ -164,6 +166,8 @@ const dayAt = (t, n = 0) => {
     const o = S.dates[iso(t)];
     return o === '-' ? null : keys().includes(o) ? o : usual(t);
   },
+  /* S.hours is each session's usual start, such as 18:00. S.times holds the start for a single date. */
+  timeOn = (t) => S.times[iso(t)] ?? (S.hours[planOn(t)] || ''),
   /* a session done earlier or later in the same week than planned is still done */
   doneIn = (k, t) => S.log.find((x) => x.plan === k && monday(x.t) === monday(t)),
   scheduled = () => !!S.week && order().some((k) => S.week[k] != null),
@@ -176,6 +180,10 @@ const dayAt = (t, n = 0) => {
     }
     return null;
   };
+/* a time in words, on the 12 or 24 hour clock the phone uses */
+const h12 = new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hour12,
+  clockAt = (v) => (h12 ? `${+v.slice(0, 2) % 12 || 12}${v.slice(2)} ${v < '12' ? 'am' : 'pm'}` : v);
+const startsAt = (t) => (timeOn(t) ? ' at ' + clockAt(timeOn(t)) : '');
 const nextKey = () =>
   S.pick && keys().includes(S.pick)
     ? S.pick
@@ -423,7 +431,7 @@ function tidy(j) {
   s.who = here(s.who) ? s.who : 'me';
   s.pick = plan[s.pick] ? s.pick : null;
   s.pt = plan[s.pt] ? s.pt : null;
-  s.pv = s.pv === 'w' ? 'w' : 's';
+  s.pv = 'mw'.includes(s.pv || '-') ? s.pv : 's';
   s.pg = ['s', 'b', 'e', 'h'].includes(s.pg) ? s.pg : 's';
   s.lift = L[s.lift] ? s.lift : 'rdl';
   s.lightUntil = num(s.lightUntil);
@@ -431,6 +439,13 @@ function tidy(j) {
     ([k, v]) => 'ABC'.includes(k) && Number.isInteger(v) && v >= 0 && v < 7,
   );
   if (s.week) s.week = Object.fromEntries(days.filter(([, v], i) => days.findIndex((q) => q[1] === v) === i));
+  const clock = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+  s.hours = Object.fromEntries(Object.entries(s.hours || {}).filter(([k, v]) => plan[k] && clock(v)));
+  s.times = Object.fromEntries(
+    Object.entries(s.times || {}).filter(
+      ([d, v]) => /^\d{4}-\d\d-\d\d$/.test(d) && +new Date(d) > Date.now() - 60 * DAY && (v === '' || clock(v)),
+    ),
+  );
   s.dates = Object.fromEntries(
     Object.entries(s.dates || {}).filter(
       ([d, k]) => /^\d{4}-\d\d-\d\d$/.test(d) && +new Date(d) > Date.now() - 60 * DAY && (k === '-' || plan[k]),
@@ -600,7 +615,7 @@ function today() {
     return `<i class="${t === mid(Date.now()) ? 'now' : ''}">${s ? '<u style="background:#0a0a0a"></u>' : ''}${c ? '<u style="background:#1f4fe0"></u>' : ''}</i>`;
   }).join('');
   return `<div class="scr"><div class="field"><div class="w">
-  <div class="row sp"><b>${S.act ? 'In progress' : (light() ? 'Lighter week' : when ? (when.i ? weekday(when.t) : 'Planned today') : 'Next up') + ', about ' + mins + ' min'}</b><button class="wk" data-a="pgo" data-v="h" aria-label="This week: ${did} active ${did === 1 ? 'day' : 'days'}. Open history">${wk}</button></div>
+  <div class="row sp"><b>${S.act ? 'In progress' : (light() ? 'Lighter week' : when ? (when.i ? weekday(when.t) + startsAt(when.t) : startsAt(when.t) ? 'Today' + startsAt(when.t) : 'Planned today') : 'Next up') + ', about ' + mins + ' min'}</b><button class="wk" data-a="pgo" data-v="h" aria-label="This week: ${did} active ${did === 1 ? 'day' : 'days'}. Open history">${wk}</button></div>
   <h1 class="h1s" style="margin-top:4px">${esc(S.act ? S.act.name : P.name)}</h1>
   ${S.act ? '' : `<div class="tpic">${!xs[0] || !first ? '' : first.manual ? `<p>${first.line}</p>` : pic(first.w, xs[0].id)}</div><div class="row wrap" role="group" aria-label="Who is training" style="margin-top:10px">${S.people.map((p) => chip('sel', p.id, S.sel.includes(p.id), p.name)).join('')}<button class="chip" data-a="sheet" data-v="people" aria-label="Add a training partner">+</button></div>`}
   <button class="btn k full" style="margin-top:12px" data-a="${S.act ? 'resume' : 'start'}">${S.act ? 'Back to workout' : S.sel.length > 1 ? 'Start together' : 'Start'}</button></div></div>
@@ -632,47 +647,167 @@ function today() {
     .join('')}</div>
   ${S.sample ? '<p class="s mute" style="margin-top:8px">You are looking at sample training. <button class="link" style="min-height:0" data-a="sheet" data-v="fresh">Start my own</button></p>' : ''}</div></div>`;
 }
-/* one week, a row for each day: what was done, or what is planned */
-let wkOff = 0;
-function calendar() {
-  const from = dayAt(monday(Date.now()), wkOff * 7),
+/* the calendar in Plan, a month or a week at a time. calAt is how many months or weeks away from now it is showing. */
+let calAt = 0,
+  calDay = ''; /* the day picked in the month */
+const inCal = () => S.pv === 'm' || S.pv === 'w';
+const names = (xs) => xs.map(([e]) => L[e].n).join(', ');
+/* what a day holds, for the month and the week, and the same in words for a screen reader */
+const dayOn = (t) => {
+  const d = iso(t),
     now = iso(Date.now()),
-    names = (xs) => xs.map(([e]) => L[e].n).join(', ');
-  const rows = Array.from({ length: 7 }, (_, i) => {
-    const t = dayAt(from, i),
-      d = iso(t),
-      logs = S.log.filter((x) => iso(x.t) === d),
-      cardio = S.cardio.filter((x) => iso(x.t) === d),
-      past = d < now,
-      k = planOn(t),
-      early = k && doneIn(k, t);
-    let go = `data-a="day" data-v="${d}"`,
-      top = '',
-      sub = '';
-    if (logs.length) {
-      go = `data-a="open" data-v="log:${logs[0].id}"`;
-      top = `${esc(logs.map((x) => x.name).join(', '))}<span class="need ok">Done</span>`;
-      sub = names(logs.flatMap((x) => x.ex.map((e) => [e.id])));
-    } else if (past) {
-      go = cardio.length ? `data-a="open" data-v="cardio:${cardio[0].id}"` : 'disabled';
-      top = cardio.length ? '' : '<span class="mute">Nothing logged</span>';
-    } else if (k && early) {
-      top = `<span class="mute">${esc(S.plan[k].name)}</span>`;
-      sub = 'Already done on ' + weekday(early.t);
-    } else if (k) {
-      top = esc(S.plan[k].name);
-      sub = names(S.plan[k].ex) || 'No exercises yet';
-    } else top = '<span class="mute">Rest day</span>';
-    const c = cardio.map((x) => esc(x.type) + ', ' + f1(x.min) + ' min').join('. ');
-    return `<button class="rowl cal${d === now ? ' now' : ''}" ${go}${d === now ? ' aria-current="date"' : ''}><span class="date">${weekday(t, 'short')}<b>${new Date(t).getDate()}</b></span><span class="grow">${top ? `<b class="calt">${top}</b>` : ''}${sub ? `<span class="s mute clamp">${sub}</span>` : ''}${c ? `<span class="s mute one">${c}</span>` : ''}</span></button>`;
-  }).join('');
-  const base = S.days === 3 ? 'Monday, Wednesday and Friday' : 'Tuesday and Friday';
-  return `<div class="scr fixed"><div class="field"><div class="w"><div class="row sp"><h1 class="h1s">${wkOff === 0 ? 'This week' : wkOff === 1 ? 'Next week' : wkOff === -1 ? 'Last week' : ds(from)}</h1><button class="chip sm" data-a="pv" data-v="s">Sessions</button></div>
-  <div class="row" style="margin-top:10px"><button class="chip sm" data-a="wk" data-v="-1" aria-label="Earlier week">‹ Earlier</button><b class="s grow" style="text-align:center">${ds(from)} to ${ds(dayAt(from, 6))}</b><button class="chip sm" data-a="wk" data-v="1" aria-label="Later week">Later ›</button></div></div></div>
-  <div class="pad fill" style="overflow:auto">${scheduled() ? '' : `<div class="over"><p>You have not chosen your training days yet. Tap a day to put a session on it, or begin with ${base} and change them afterwards.</p><button class="btn p" data-a="usualDays">Use ${base}</button></div>`}${rows}</div></div>`;
+    logs = S.log.filter((x) => iso(x.t) === d),
+    cardio = S.cardio.some((x) => iso(x.t) === d),
+    k = d >= now && !logs.length ? planOn(t) : null,
+    early = k && doneIn(k, t),
+    name = logs.length ? logs[0].name : k ? S.plan[k].name : '',
+    said = logs.length
+      ? name + ', done'
+      : early
+        ? `${name}, already done on ${weekday(early.t)}`
+        : k
+          ? name + ', planned' + startsAt(t)
+          : d < now
+            ? cardio
+              ? ''
+              : 'Nothing logged'
+            : 'Rest day';
+  return {
+    d,
+    logs,
+    cardio,
+    k,
+    name,
+    due: k && !early,
+    now: d === now,
+    label: `${weekday(t)}, ${longDate(t)}. ${[said, cardio ? 'Cardio logged' : ''].filter(Boolean).join('. ')}`,
+  };
+};
+/* one day: what was done, or what is planned */
+const dayRow = (t, full) => {
+  const now = iso(Date.now());
+  const d = iso(t),
+    logs = S.log.filter((x) => iso(x.t) === d),
+    cardio = S.cardio.filter((x) => iso(x.t) === d),
+    past = d < now,
+    k = planOn(t),
+    early = k && doneIn(k, t);
+  let go = `data-a="day" data-v="${d}"`,
+    top = '',
+    sub = '';
+  if (logs.length) {
+    go = `data-a="open" data-v="log:${logs[0].id}"`;
+    top = `${esc(logs.map((x) => x.name).join(', '))}<span class="need ok">Done</span>`;
+    sub = names(logs.flatMap((x) => x.ex.map((e) => [e.id])));
+  } else if (past) {
+    go = cardio.length ? `data-a="open" data-v="cardio:${cardio[0].id}"` : 'disabled';
+    top = cardio.length ? '' : '<span class="mute">Nothing logged</span>';
+  } else if (k && early) {
+    top = `<span class="mute">${esc(S.plan[k].name)}</span>`;
+    sub = 'Already done on ' + weekday(early.t);
+  } else if (k) {
+    top = esc(S.plan[k].name) + (timeOn(t) ? `<span class="need ok">${clockAt(timeOn(t))}</span>` : '');
+    sub = names(S.plan[k].ex) || 'No exercises yet';
+  } else top = '<span class="mute">Rest day</span>';
+  const c = cardio.map((x) => esc(x.type) + ', ' + f1(x.min) + ' min').join('. ');
+  return `<button class="rowl cal${d === now ? ' now' : ''}" ${go}${d === now ? ' aria-current="date"' : ''}><span class="date">${weekday(t, 'short')}<b>${new Date(t).getDate()}</b></span><span class="grow">${top ? `<b class="calt">${top}</b>` : ''}${sub ? `<span class="s mute ${full ? '' : 'clamp'}">${sub}</span>` : ''}${c ? `<span class="s mute one">${c}</span>` : ''}</span></button>`;
+};
+/* the first of the month that is showing */
+const monthAt = () => {
+  const d = new Date();
+  return +new Date(d.getFullYear(), d.getMonth() + calAt, 1, 12);
+};
+/* the day whose details are at the bottom: the one picked, or today, or the first day showing */
+const picked = () => {
+  if (calDay) return +new Date(calDay + 'T12:00');
+  if (!calAt) return dayAt(Date.now());
+  return S.pv === 'm' ? monthAt() : dayAt(monday(Date.now()), calAt * 7);
+};
+const cellAttrs = (o, sel) =>
+  `data-a="calDay" data-v="${o.d}" aria-pressed="${o.d === sel}"${o.now ? ' aria-current="date"' : ''} aria-label="${esc(o.label)}"`;
+function month(sel) {
+  const first = monthAt(),
+    m = new Date(first).getMonth();
+  let cells = '';
+  for (
+    let t = monday(first);
+    t <= first || new Date(t).getMonth() === m || new Date(t).getDay() !== 1;
+    t = dayAt(t, 1)
+  ) {
+    if (new Date(t).getMonth() !== m) {
+      cells += '<span></span>';
+      continue;
+    }
+    const o = dayOn(t);
+    cells += `<button class="${o.logs.length ? 'did' : o.due ? 'due' : ''}${o.now ? ' now' : ''}" ${cellAttrs(o, sel)}><b>${new Date(t).getDate()}${o.cardio ? '<i></i>' : ''}</b><span>${o.logs.length || o.due ? esc(o.name) : ''}</span></button>`;
+  }
+  return `<div class="month"><div class="dow" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<span>${x}</span>`).join('')}</div><div class="mdays">${cells}</div>${KEY_}</div>`;
+}
+const KEY_ =
+  '<p class="key s mute"><span><i class="did"></i>Done</span><span><i class="due"></i>Planned</span><span><i class="dot"></i>Cardio</span></p>';
+/* the week: a column for each day, with the hours running down. Sessions with no start time sit in a row above. */
+function weekGrid(sel) {
+  const from = dayAt(monday(Date.now()), calAt * 7),
+    hour = (v) => +v.slice(0, 2) + v.slice(3) / 60,
+    days = Array.from({ length: 7 }, (_, i) => {
+      const t = dayAt(from, i),
+        o = dayOn(t),
+        blocks = o.logs.map((x) => {
+          const at = new Date(x.t).toTimeString().slice(0, 5);
+          return { cls: 'did', name: x.name, at, long: Math.max(0.5, (x.end - x.t) / 36e5 || 1) };
+        });
+      if (o.due) {
+        const xs = S.plan[o.k].ex.map(([id, n]) => ({ id, n }));
+        blocks.push({ cls: 'due', name: o.name, at: timeOn(t), long: sessMin(xs, 1) / 60 });
+      }
+      return { t, o, blocks };
+    }),
+    timed = days.flatMap((x) => x.blocks.filter((b) => b.at)),
+    a = Math.min(6, ...timed.map((b) => Math.floor(hour(b.at)))),
+    z = Math.max(22, ...timed.map((b) => Math.min(24, Math.ceil(hour(b.at) + b.long)))),
+    pc = (h) => ((h - a) / (z - a)) * 100,
+    loose = days.some((x) => x.blocks.some((b) => !b.at)),
+    marks = [0, 3, 6, 9, 12, 15, 18, 21].filter((h) => h >= a && h < z),
+    block = (b) =>
+      `<span class="block ${b.cls}"${b.at ? ` style="top:min(${pc(hour(b.at)).toFixed(1)}%, 100% - 46px);height:${(pc(a + b.long) || 0).toFixed(1)}%"` : ''}>${b.at ? `<b>${clockAt(b.at).replace(' ', '')}</b>` : ''}${esc(b.name)}</span>`;
+  return `<div class="month wkg"><div class="cols${loose ? ' loose' : ''}"><div class="gut" aria-hidden="true"><span></span>${loose ? '<em>No time</em>' : ''}<div>${marks.map((h) => `<span style="top:${pc(h).toFixed(1)}%">${clockAt(String(h).padStart(2, '0') + ':00').replace(h12 ? ':00' : '', '')}</span>`).join('')}</div></div>${days
+    .map(
+      ({ t, o, blocks }) =>
+        `<button class="${o.now ? 'now' : ''}" ${cellAttrs(o, sel)}><span class="head">${weekday(t, 'short')}<b>${new Date(t).getDate()}</b>${o.cardio ? '<i></i>' : ''}</span>${
+          loose
+            ? `<span class="any">${blocks
+                .filter((b) => !b.at)
+                .map(block)
+                .join('')}</span>`
+            : ''
+        }<span class="hours">${marks.map((h) => `<u style="top:${pc(h).toFixed(1)}%"></u>`).join('')}${blocks
+          .filter((b) => b.at)
+          .map(block)
+          .join('')}</span></button>`,
+    )
+    .join('')}</div>${KEY_}</div>`;
+}
+/* the picked day: its exercises, and a way to change it */
+const pickedDay = (sel) =>
+  `<div class="picked">${dayRow(picked(), true)}${sel >= iso(Date.now()) && !dayOn(picked()).logs.length ? `<button class="btn full" data-a="day" data-v="${sel}">${planOn(picked()) ? 'Change the day or time' : 'Plan this day'}</button>` : ''}</div>`;
+function calendar() {
+  const mon = S.pv === 'm',
+    from = dayAt(monday(Date.now()), calAt * 7),
+    base = S.days === 3 ? 'Monday, Wednesday and Friday' : 'Tuesday and Friday',
+    title = mon
+      ? new Date(monthAt()).toLocaleDateString('en-CA', { month: 'long', year: 'numeric' })
+      : ['Last week', 'This week', 'Next week'][calAt + 1] || ds(from) + ' to ' + ds(dayAt(from, 6)),
+    what = mon ? 'month' : 'week',
+    sel = scheduled() || calDay ? iso(picked()) : '',
+    notice = sel
+      ? ''
+      : `<div class="over"><p>You have not chosen your training days yet. Tap a day to put a session on it, or begin with ${base} and change them afterwards.</p><button class="btn p" data-a="usualDays">Use ${base}</button></div>`;
+  return `<div class="scr fixed"><div class="field"><div class="w"><div class="row sp"><h1 class="h1s">${title}</h1><button class="chip sm" data-a="pv" data-v="s">Sessions</button></div>
+  <div class="row" style="margin-top:10px"><button class="chip sm" data-a="wk" data-v="-1" aria-label="Earlier ${what}">‹</button><div class="segt grow" style="background:#0002"><button data-a="pv" data-v="m" aria-pressed="${mon}">Month</button><button data-a="pv" data-v="w" aria-pressed="${!mon}">Week</button></div><button class="chip sm" data-a="wk" data-v="1" aria-label="Later ${what}">›</button></div></div></div>
+  <div class="pad fill" style="overflow:auto">${mon ? month(sel) : weekGrid(sel)}${sel ? pickedDay(sel) : notice}</div></div>`;
 }
 function plan() {
-  if (S.pv === 'w') return calendar();
+  if (inCal()) return calendar();
   const ks = keys(),
     k = ks.includes(S.pt) ? S.pt : nextKey(),
     P = S.plan[k],
@@ -680,7 +815,7 @@ function plan() {
     kind = DAYS[P.type] ? P.type : dayOf(ids),
     cov = covers(kind, ids),
     undo = S.undo?.k === k;
-  return `<div class="scr"><div class="field"><div class="w"><div class="row sp"><h1 class="h1s">${S.days} days a week</h1><button class="chip sm" data-a="pv" data-v="w">Calendar</button></div><div class="row wrap" style="margin-top:12px">${[2, 3].map((n) => chip('days', n, S.days === n, n + ' days')).join('')}<button class="chip" data-a="sheet" data-v="light" aria-pressed="${light()}">${light() ? 'Lighter week on' : 'Lighter week'}</button></div></div></div>
+  return `<div class="scr"><div class="field"><div class="w"><div class="row sp"><h1 class="h1s">${S.days} days a week</h1><button class="chip sm" data-a="pv" data-v="m">Calendar</button></div><div class="row wrap" style="margin-top:12px">${[2, 3].map((n) => chip('days', n, S.days === n, n + ' days')).join('')}<button class="chip" data-a="sheet" data-v="light" aria-pressed="${light()}">${light() ? 'Lighter week on' : 'Lighter week'}</button></div></div></div>
   <div class="pad fill"><div class="scroll" role="group" aria-label="Session">${ks.map((o) => `<button class="chip sm" data-a="pt" data-v="${o}" aria-pressed="${o === k}">${esc(S.plan[o].name)}</button>`).join('')}</div>
   <p class="s mute hint" style="margin:8px 0 2px">${esc(P.who)}, about ${sessMin(
     P.ex.map(([id, n]) => ({ id, n })),
@@ -1179,16 +1314,21 @@ const SH = {
     )}</div>${X_}`;
   },
   day: (v) => {
-    const [d, chosen] = v.split('|'),
+    const [d, chosen, typed] = v.split('|'),
       t = +new Date(d + 'T12:00'),
       now = planOn(t),
-      k = chosen === undefined ? now || '-' : chosen,
+      k = chosen || now || '-',
       day = weekday(t),
       X = S.plan[k],
-      moved = k !== (now || '-');
+      moved = k !== (now || '-'),
+      at = typed ?? (moved ? S.hours[k] || '' : timeOn(t));
     return `<h2>${day}, ${longDate(t)}</h2><div class="row wrap" role="group" aria-label="Session">${[...keys(), '-'].map((o) => `<button class="chip sm" data-a="day" data-v="${d}|${o}" aria-pressed="${o === k}">${o === '-' ? 'Rest day' : esc(S.plan[o].name)}</button>`).join('')}</div>${
-      moved
-        ? `<p>${esc(trade(t, k))}</p><button class="btn p" data-a="setDay" data-v="${d}|${k}">Only on ${longDate(t)}</button>${k === 'X' ? '' : `<button class="btn" data-a="setDay" data-v="${d}|${k}|all">Every ${day}</button>`}`
+      X
+        ? `<div class="row" style="align-items:end"><label class="grow">Start time<input id="fTime" type="time" step="300" value="${at}" data-was="${typed === undefined ? at : ''}"></label><button class="btn" data-a="noTime">No set time</button></div>`
+        : ''
+    }${moved ? `<p>${esc(trade(t, k))}</p>` : ''}${
+      moved || X
+        ? `<div class="two"><button class="btn p" data-a="setDay" data-v="${d}|${k}">Only ${ds(t)}</button>${k === 'X' ? '' : `<button class="btn p" data-a="setDay" data-v="${d}|${k}|all">Every ${day}</button>`}</div>`
         : ''
     }${X ? `<div><h3>Exercises</h3>${X.ex.map(([e, n], i) => `<button class="rowl" data-a="edit" data-v="${k}:${i}"><img class="th" data-th="${e}" alt=""><b class="one">${L[e].n}</b><span class="n">${n} × ${L[e].r.join('–')}${L[e].u || ''}</span></button>`).join('')}<p class="s mute" style="margin-top:6px">Tap an exercise to change it or move it to another day.</p><button class="btn" data-a="add" data-v="${k}">Add an exercise</button></div>` : ''}${X_}`;
   },
@@ -1277,7 +1417,7 @@ let calOver = false; /* the calendar was opened from the sessions, so back retur
 const settle = backs(() => {
   const open = [];
   if (tab !== 'today') open.push(() => ACT.tab('today'));
-  if (tab === 'plan' && S.pv === 'w' && calOver) open.push(() => ACT.pv('s'));
+  if (tab === 'plan' && inCal() && calOver) open.push(() => ACT.pv('s'));
   for (const p of pages) open.push(pageBack);
   if (S.act?.open) open.push(ACT.hide);
   if (S.act?.open && S.act.fin) open.push(ACT.unfin);
@@ -1542,7 +1682,8 @@ const ACT = {
   tab: (v) => {
     tab = v;
     calOver = false;
-    wkOff = 0;
+    calAt = 0;
+    calDay = '';
     vt(draw);
   },
   sheet: (v) => show(v),
@@ -1558,7 +1699,7 @@ const ACT = {
   dropX: () => {
     delete S.plan.X;
     S.pick = null;
-    for (const d in S.dates) if (S.dates[d] === 'X') delete S.dates[d];
+    for (const d in S.dates) if (S.dates[d] === 'X') (delete S.dates[d], delete S.times[d]);
     draw();
   },
   days: (v) => {
@@ -1985,16 +2126,29 @@ const ACT = {
     draw();
   },
   pv: (v) => {
+    calOver = v !== 's' && (calOver || !inCal());
     S.pv = v;
-    calOver = v === 'w';
-    wkOff = 0;
+    calAt = 0;
+    calDay = '';
     vt(draw);
   },
   wk: (v) => {
-    wkOff += +v;
+    calAt += +v;
+    calDay = '';
     vt(draw);
   },
-  day: (v) => show('day', v),
+  calDay: (v) => {
+    calDay = v;
+    vt(draw);
+  },
+  /* choosing another session keeps a time that has just been typed */
+  day: (v) => {
+    const f = $('sheet').open && $('fTime');
+    show('day', v + (f && f.value !== f.dataset.was && v.includes('|') ? '|' + f.value : ''));
+  },
+  noTime: () => {
+    $('fTime').value = '';
+  },
   usualDays: () => {
     S.week = S.days === 3 ? { A: 1, B: 3, C: 5 } : { A: 2, B: 5 };
     vt(draw);
@@ -2004,24 +2158,34 @@ const ACT = {
       t = +new Date(d + 'T12:00'),
       n = new Date(t).getDay(),
       was = planOn(t),
-      o = k === '-' ? null : elsewhere(t, k),
-      text = trade(t, k);
+      moved = k !== (was || '-'),
+      o = k === '-' || !moved ? null : elsewhere(t, k),
+      at = $('fTime')?.value || '',
+      text = moved ? trade(t, k) : `${S.plan[k].name} will start ${at ? 'at ' + clockAt(at) : 'at no set time'}.`;
     if (all) {
       const w = (S.week = { ...S.week }),
         there = order().find((x) => w[x] === n),
         from = w[k];
-      if (there) delete w[there];
-      if (k !== '-') {
+      if (there && there !== k) delete w[there];
+      if (k === '-') delete w[there];
+      else {
         /* the session that was here takes the day this one leaves */
-        if (there && from != null) w[there] = from;
+        if (there && there !== k && from != null) w[there] = from;
         w[k] = n;
+        if (at) S.hours[k] = at;
+        else delete S.hours[k];
       }
       delete S.dates[d];
+      delete S.times[d];
       if (o) delete S.dates[iso(o)];
     } else {
-      S.dates[d] = k;
+      if (moved) S.dates[d] = k;
       if (o) S.dates[iso(o)] = was || '-';
+      delete S.times[d];
+      /* a start time for this date alone, kept only if it differs from the usual one */
+      if (k !== '-' && at !== (S.hours[k] || '')) S.times[d] = at;
     }
+    if (o) delete S.times[iso(o)];
     S.pick = null;
     shut();
     vt(draw);
@@ -2217,7 +2381,7 @@ const ACT = {
   fresh: () => {
     if (!S.sample) {
       cand = {
-        next: { ...blank(), week: S.week, pv: S.pv, plan: S.plan, unit: S.unit, days: S.days },
+        next: { ...blank(), week: S.week, hours: S.hours, pv: S.pv, plan: S.plan, unit: S.unit, days: S.days },
         title: 'Empty your log?',
         label: 'After',
       };

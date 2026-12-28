@@ -1005,15 +1005,17 @@ const SUITES = {
 
     /* the calendar, and a sheet over it */
     await tab('plan');
+    await tap('pv', 'm');
     await tap('pv', 'w');
-    await page.locator('#view .cal').nth(6).click();
+    await page.locator('#view .cols button').nth(6).click();
+    await tap('day', undefined, '#view .picked');
     await at(3, 'a day in the calendar');
     await back();
-    check('back closes the day', !(await shown('#sheet')) && (await page.locator('#view .cal').count()) === 7);
+    check('back closes the day', !(await shown('#sheet')) && (await page.locator('#view .cols button').count()) === 7);
     await back();
     check(
       'then returns to the sessions',
-      (await page.locator('#view .cal').count()) === 0 && (await page.locator('#view [data-a=pt]').count()) > 0,
+      (await page.locator('#view .cols').count()) === 0 && (await page.locator('#view [data-a=pt]').count()) > 0,
     );
     await back();
 
@@ -1126,6 +1128,111 @@ const SUITES = {
     await ctx.close();
   },
 
+  /* the month in Plan */
+  async month(browser, check) {
+    for (const size of [
+      [400, 860],
+      [360, 640],
+    ]) {
+      const { ctx, page, tap, tab, saved, text } = await open(browser, check, size);
+      const go = async (y, m, d) => {
+        await page.clock.setFixedTime(new Date(y, m, d, 9));
+        await page.reload();
+        await page.waitForSelector('#view .scr');
+        await tab('plan');
+      };
+      const cell = (d) => page.locator(`#view .mdays [data-v="${d}"]`),
+        fit = async (what) => {
+          const f = await page.evaluate(() => {
+            const e = document.querySelector('#view'),
+              p = document.querySelector('#view .fill');
+            return [
+              e.scrollHeight - e.clientHeight,
+              p.scrollHeight - p.clientHeight,
+              document.documentElement.scrollWidth - innerWidth,
+              /* the details must start below the month, not on top of it */
+              document.querySelector('#view .month').getBoundingClientRect().bottom -
+                (document.querySelector('#view .picked')?.getBoundingClientRect().top ?? 1e4),
+            ];
+          });
+          check(
+            `${size.join('x')}: ${what} fits (${f})`,
+            f.every((x) => x <= 1),
+          );
+        };
+      await go(2027, 0, 14);
+      await tap('pv', 'm');
+      check(
+        'Calendar opens on the month',
+        (await text('#view h1')) === 'January 2027' && (await page.locator('#view .mdays button').count()) === 31,
+      );
+      await fit('a month with no days chosen');
+      check(
+        'the first of the month is under the right weekday',
+        await page.evaluate(
+          () =>
+            [...document.querySelector('#view .mdays').children].findIndex((x) => x.dataset.v === '2027-01-01') === 4,
+        ),
+      );
+      await tap('usualDays');
+      const s = await saved(),
+        A = s.plan.A.name;
+      check(
+        'sessions show on their days',
+        (await cell('2027-01-18').innerText()).includes(A) && (await cell('2027-01-19').innerText()).trim() === '19',
+      );
+      check(
+        'days that have gone are not shown as planned',
+        (await cell('2027-01-11').getAttribute('class')).trim() !== 'due',
+      );
+      await cell('2027-01-18').click();
+      const names = await page.evaluate(
+        async (ids) => {
+          const { L } = await import('/js/lifts.js');
+          return ids.map((i) => L[i].n);
+        },
+        s.plan.A.ex.map((x) => x[0]),
+      );
+      check(
+        'tapping a day lists every exercise',
+        (await Promise.all(names.map(async (n) => (await text('#view .picked')).includes(n)))).every(Boolean),
+      );
+      await fit('a month with a day picked');
+      await tap('day', '2027-01-18', '#view .picked');
+      await page.locator('#sheet [data-a=day]', { hasText: 'Rest day' }).click();
+      await page.locator('#sheet [data-a=setDay]').first().click();
+      check(
+        'a change shows in the month, for that date only',
+        !(await cell('2027-01-18').innerText()).includes(A) && (await cell('2027-01-25').innerText()).includes(A),
+      );
+      await tap('wk', '1');
+      check(
+        'later months follow the same week',
+        (await text('#view h1')) === 'February 2027' && (await cell('2027-02-01').innerText()).includes(A),
+      );
+      await tap('wk', '1');
+      await tap('wk', '-1');
+      await tap('wk', '-1');
+      check('and earlier ones return', (await text('#view h1')) === 'January 2027');
+      /* six weeks, on the last day of a longer month */
+      await go(2027, 7, 31);
+      check('the month is still there after reopening', (await text('#view h1')) === 'August 2027');
+      await fit('a month of six weeks');
+      await tap('wk', '1');
+      check('no month is skipped from the 31st', (await text('#view h1')) === 'September 2027');
+      /* a workout that was done */
+      const done = new Date((await saved()).log.at(-1).t);
+      await go(done.getFullYear(), done.getMonth(), done.getDate());
+      check('a finished workout shows as done', (await page.locator('#view .mdays .did').count()) >= 1);
+      await page.locator('#view .mdays .did').last().click();
+      check('with what was done', (await text('#view .picked')).includes('Done'));
+      await fit('a finished day');
+      await page.locator('#view .picked .cal').click();
+      check('and opens the record', (await text('#sheet')).includes('Copy for Strava'));
+      await ctx.close();
+    }
+  },
+
   /* the week in Plan: seeing and changing what is on which day, and Today following it */
   async calendar(browser, check) {
     for (const size of [
@@ -1143,12 +1250,16 @@ const SUITES = {
       });
       await page.reload();
       await page.waitForSelector('#view .scr');
-      const day = (d) => page.innerText(`#view .cal:nth-of-type(${d})`),
-        rows = async () => page.locator('#view .cal').allInnerTexts(),
+      const rows = async () => page.locator('#view .cols button').evaluateAll((b) => b.map((x) => x.ariaLabel)),
+        pickDay = async (n) => {
+          await page.locator('#view .cols button').nth(n).click();
+          await tap('day', undefined, '#view .picked');
+        },
         name = async (k) => (await saved()).plan[k].name;
       const [A, B, C] = [await name('A'), await name('B'), await name('C')];
       const before = await text('#view h1');
       await tab('plan');
+      await tap('pv', 'm');
       await tap('pv', 'w');
       check('looking at the calendar changes nothing on its own', !(await saved()).week && (await rows()).length === 7);
       await tab('today');
@@ -1157,12 +1268,8 @@ const SUITES = {
       await tap('usualDays');
       let w = await rows();
       check(
-        'each day lists its session and exercises',
-        w[0].includes(A) &&
-          w[2].includes(B) &&
-          w[4].includes(C) &&
-          w[2].includes('Romanian deadlift') &&
-          w[1].includes('Rest day'),
+        'each day shows its session',
+        w[0].includes(A) && w[2].includes(B) && w[4].includes(C) && w[1].includes('Rest day'),
       );
       const fit = await page.evaluate(() => [
         document.querySelector('#view').scrollHeight - document.querySelector('#view').clientHeight,
@@ -1175,9 +1282,70 @@ const SUITES = {
         (await text('#view h1')) === A && (await text('#view')).includes('Planned today'),
       );
 
+      /* start times: every week, then one date, then none */
+      const time = async (n, v, which) => {
+          await tab('plan');
+          await pickDay(n);
+          if (v) await page.fill('#fTime', v);
+          else await tap('noTime');
+          await page.locator('#sheet [data-a=setDay]').nth(which).click();
+          return rows();
+        },
+        tall = (n) =>
+          page.evaluate((n) => {
+            const b = document.querySelectorAll('#view .cols button')[n].querySelector('.hours .block');
+            return (
+              b &&
+              (b.getBoundingClientRect().top - b.parentNode.getBoundingClientRect().top) / b.parentNode.clientHeight
+            );
+          }, n);
+      w = await time(0, '18:30', 1);
+      check('a start time shows on the day', w[0].includes(`${A}, planned at 6:30 pm`) && !w[2].includes(' at '));
+      const late = await tall(0);
+      await tab('today');
+      check('and on Today', (await text('#view')).includes('Today at 6:30 pm'));
+      w = await time(0, '07:00', 0);
+      check('one date can differ', w[0].includes('at 7:00 am') && (await saved()).hours.A === '18:30');
+      check('morning sits above evening', (await tall(0)) < late && (await tall(0)) >= 0);
+      const over = await page.evaluate(() => {
+        const e = document.querySelector('#view .fill');
+        return [
+          e.scrollHeight - e.clientHeight,
+          ...[...document.querySelectorAll('#view .cols button, #view .cols .block')].map(
+            (b) => b.scrollHeight - b.clientHeight,
+          ),
+        ];
+      });
+      check(
+        `${size.join('x')}: the week fits with times (${over})`,
+        over.every((x) => x <= 1),
+      );
+      await tap('wk', '1');
+      check('other weeks keep the usual time', (await rows())[0].includes('at 6:30 pm'));
+      await tap('wk', '-1');
+      await time(0, '23:45', 0);
+      check('a late session stays inside the day', (await tall(0)) < 0.95);
+      w = await time(0, '', 0);
+      check('a date can have no set time', !w[0].includes(' at '));
+      await pickDay(1);
+      await page.locator('#sheet [data-a=day]', { hasText: C }).click();
+      await page.fill('#fTime', '06:15');
+      await page.locator('#sheet [data-a=day]', { hasText: A }).click();
+      check('a time you typed survives choosing another session', (await page.inputValue('#fTime')) === '06:15');
+      await page.locator('#sheet [data-a=close]').click();
+      await page.evaluate(() => {
+        const s = JSON.parse(localStorage['heft:state']);
+        Object.assign(s, { hours: { A: '99:99', Z: '10:00' }, times: { junk: '10:00' } });
+        localStorage['heft:state'] = JSON.stringify(s);
+      });
+      await page.reload();
+      await page.waitForSelector('#view .scr');
+      await tab('plan');
+      check('unreadable times are dropped', !(await rows()).join().includes(' at '));
+
       /* one week only */
       await tab('plan');
-      await page.locator('#view .cal').nth(1).click();
+      await pickDay(1);
       await page.locator('#sheet [data-a=day]', { hasText: A }).click();
       check(
         'a move says what will happen first',
@@ -1196,7 +1364,7 @@ const SUITES = {
       /* every week: two sessions trade places */
       await tab('plan');
       await tap('wk', '1');
-      await page.locator('#view .cal').nth(4).click();
+      await pickDay(4);
       await page.locator('#sheet [data-a=day]', { hasText: B }).click();
       await page.locator('#sheet [data-a=setDay]').nth(1).click();
       w = await rows();
@@ -1206,7 +1374,7 @@ const SUITES = {
       );
 
       /* one exercise */
-      await page.locator('#view .cal').nth(4).click();
+      await pickDay(4);
       await page.locator('#sheet [data-a=edit]').first().click();
       const e = (await text('#sheet h2')).trim();
       await tap('exDay', 'A', '#sheet');
@@ -1222,10 +1390,13 @@ const SUITES = {
             [s.plan[k].ex.map((x) => x[0]), e],
           );
       check('an exercise can move from one day to another', (await has('A')) && !(await has('B')));
-      check('and the calendar shows it there', (await rows())[0].includes(A) && !(await rows())[4].includes(e));
+      await page.locator('#view .cols button').nth(0).click();
+      const there = await text('#view .picked');
+      await page.locator('#view .cols button').nth(4).click();
+      check('and the calendar shows it there', there.includes(e) && !(await text('#view .picked')).includes(e));
 
       /* a rest day, and staying put after reopening */
-      await page.locator('#view .cal').nth(2).click();
+      await pickDay(2);
       await page.locator('#sheet [data-a=day]', { hasText: 'Rest day' }).click();
       await page.locator('#sheet [data-a=setDay]').first().click();
       check('a day can be cleared', (await rows())[2].includes('Rest day'));
@@ -1254,11 +1425,12 @@ const SUITES = {
       check('a session done early is not asked for again', (await text('#view h1')) !== A);
       await tab('plan');
       w = await rows();
-      check('and the calendar shows it as done', w[0].includes('Done') && w[1].includes('Already done on Monday'));
+      check('and the calendar shows it as done', w[0].includes('done') && w[1].includes('already done on Monday'));
       await tap('wk', '-1');
       check(
         'past weeks show what was logged, and empty days cannot be planned',
-        (await page.locator('#view .cal:disabled').count()) >= 1,
+        (await text('#view .picked')).includes('Nothing logged') &&
+          (await page.locator('#view .picked [data-a=day]').count()) === 0,
       );
       await ctx.close();
     }
