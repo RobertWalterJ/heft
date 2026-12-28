@@ -11,10 +11,11 @@ A strength training notebook, planner and gym partner, built around training for
 ## What it does
 
 - **Today:** the next session, the weights to use and one Start button.
-- **In the gym:** one lift per screen, the plates to load, last time's result, quick logging and a rest timer. Partners take turns on one phone.
-- **Plan:** two or three sessions a week that you can edit, plus a lighter week when you need one.
+- **In the gym:** one lift per screen, with the lift shown moving beside the plates to load, last time's result, quick logging and a rest timer. Partners take turns on one phone.
+- **Swaps for variety:** every lift lists others that do the same job, and one tap varies a whole day.
+- **Plan:** two or three sessions a week that you can edit, plus a lighter week when you need one. Each day shows whether it covers what a leg, chest, back, core or whole-body day needs.
 - **Learn:** a front-and-back muscle atlas, 42 movements to flip through, a workout builder that explains its choices, short lessons and a quiz.
-- **Warm-ups and mobility:** eight guided routines and 361 animated moves for warming up, stretching, balance and yoga.
+- **Warm-ups and mobility:** eight guided routines and 361 animated moves for warming up, stretching, balance and yoga, spoken in a natural recorded voice.
 - **Camera coach:** counts reps and gives short cues on twelve lifts. Tracking runs on the phone and no video is stored or sent.
 - **Progress:** estimated one-rep max, weekly hard sets, body weight trend, erg tests and history.
 
@@ -32,10 +33,12 @@ Your log is stored only in the browser on your device. Settings has a backup you
 | `js/learn.js` | The Learn tab |
 | `js/moves.js` | Warm-up and mobility routines |
 | `js/coach.js` | The camera coach |
+| `js/voice.js` | Speech: recorded voices, with the phone's voice as a fallback |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and install details |
 | `moves/` | The 361 recorded moves (data) |
+| `voice/` | The recorded voices (data) |
 | `vendor/` | Third-party libraries, each with its licence |
-| `tools/` | The script that builds `moves/` |
+| `tools/` | The scripts that build `moves/` and `voice/` |
 | `tests/` | Browser tests |
 | `docs/` | Design principles and screenshots |
 | `_obsolete/` | Superseded files, kept for reference and not loaded |

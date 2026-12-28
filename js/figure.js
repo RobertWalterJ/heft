@@ -996,7 +996,9 @@ export class Figure {
     this.c = canvas;
     this.flat = !!o.flat;
     this.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    this.size = o.size; /* a fixed size in pixels, for a canvas that is not on the page */
+    this.fps = o.fps; /* draw at most this many times a second */
+    this.r.setPixelRatio(o.size ? 1 : Math.min(devicePixelRatio || 1, 2));
     this.r.shadowMap.enabled = !this.flat;
     this.r.shadowMap.type = T.PCFSoftShadowMap;
     this.s = new T.Scene();
@@ -1043,6 +1045,7 @@ export class Figure {
     this.build();
     this.show();
     this.ready = Promise.resolve();
+    if (o.still) return; /* no dragging to turn */
     let d;
     canvas.addEventListener('pointerdown', (e) => {
       d = e.clientX;
@@ -1673,8 +1676,8 @@ export class Figure {
     return t < h ? 0 : t < h + go ? e((t - h) / go) : t < 2 * h + go ? 1 : 1 - e((t - 2 * h - go) / back);
   }
   draw() {
-    const w = this.c.clientWidth || 300,
-      h = this.c.clientHeight || 300;
+    const w = this.size?.[0] || this.c.clientWidth || 300,
+      h = this.size?.[1] || this.c.clientHeight || 300;
     if (w !== this.w || h !== this.h) {
       this.w = w;
       this.h = h;
@@ -1719,6 +1722,13 @@ export class Figure {
         if (!this.c.isConnected || this.off) return this.stop();
         if (pg && !pg.hidden && !pg.contains(this.c) && !this.c.closest('dialog[open],#coach,#run'))
           return (this.raf = requestAnimationFrame(f));
+        /* nothing to draw while its screen is hidden, and a small figure does not need every frame */
+        if (this.c.offsetParent === null) return (this.raf = requestAnimationFrame(f));
+        if (this.fps) {
+          const now = performance.now();
+          if (now - (this.drawn || 0) < 1000 / this.fps) return (this.raf = requestAnimationFrame(f));
+          this.drawn = now;
+        }
         if (this.speed !== 0) {
           const t = (performance.now() - t0) * (this.speed || 1);
           if (this.cl) this.frame(t);
@@ -1738,5 +1748,24 @@ export class Figure {
     this.off = 1;
     this.r.dispose();
     this.r.forceContextLoss?.();
+  }
+}
+
+/* Small still pictures of lifts for lists. One hidden figure draws them all, and each is drawn only once. */
+let easel;
+const stills = new Map();
+export function thumb(id, mu) {
+  if (stills.has(id)) return stills.get(id);
+  if (!POSES[id]) return '';
+  try {
+    easel ||= new Figure(document.createElement('canvas'), { size: [168, 168], still: true });
+    easel.lift(id, mu);
+    easel.at(POSES[id].hold ? 0 : 1);
+    easel.draw();
+    const url = easel.c.toDataURL();
+    stills.set(id, url);
+    return url;
+  } catch (e) {
+    return '';
   }
 }

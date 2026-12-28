@@ -748,6 +748,7 @@ export const PLAN = () => ({
   A: {
     name: 'Barbell day',
     who: 'Best with partners',
+    type: 'whole',
     ex: [
       ['hex_squat', 3],
       ['squat', 3],
@@ -777,3 +778,80 @@ export const PLAN = () => ({
     ],
   },
 });
+
+/* plain names for the muscle groups the figure shows */
+export const MUSCLE = {
+  quads: 'Quads',
+  hams: 'Hamstrings',
+  glutes: 'Glutes',
+  calves: 'Calves',
+  tibs: 'Shins',
+  low: 'Lower back',
+  abs: 'Abs',
+  obl: 'Obliques',
+  lats: 'Lats',
+  upb: 'Upper back',
+  chest: 'Chest',
+  sho: 'Shoulders',
+  bi: 'Biceps',
+  tri: 'Triceps',
+  fore: 'Forearms',
+};
+
+/* What a day can be asked to cover. A need is met when the day holds at least one of its lifts.
+   The lifts in each need are each other's alternatives, with the usual first choice first. */
+export const NEEDS = {
+  squat: ['Squat or leg press', ['box_squat', 'leg_press', 'hex_squat', 'squat', 'goblet', 'bw_squat']],
+  hinge: [
+    'Hip hinge',
+    ['rdl', 'db_rdl', 'hip_thrust', 'deadlift', 'hex_squat', 'good_morning', 'kb_swing', 'glute_bridge'],
+  ],
+  hams: ['Hamstring curl', ['leg_curl', 'nordic']],
+  single: ['One leg at a time', ['step_up', 'split_squat', 'rev_lunge']],
+  lower: ['Calves or shins', ['calf_raise', 'tib_raise']],
+  press: ['Chest press', ['db_bench', 'bench', 'chest_press', 'pushup']],
+  overhead: ['Incline or overhead press', ['db_press', 'db_incline']],
+  arms: ['Shoulders or triceps', ['lat_raise', 'pushdown']],
+  pulldown: ['Overhead pull', ['pulldown', 'pullup']],
+  row: ['Row', ['cable_row', 'bb_row', 'db_row']],
+  rear: ['Rear shoulders', ['face_pull']],
+  biceps: ['Biceps', ['curl']],
+  brace: ['Front of the trunk', ['deadbug', 'plank']],
+  twist: ['Side and twist', ['pallof', 'side_plank', 'carry']],
+  backline: ['Back of the trunk', ['bird_dog', 'glute_bridge']],
+  pull: ['Pull', ['cable_row', 'bb_row', 'pulldown', 'pullup', 'db_row']],
+  push: ['Press', ['db_bench', 'db_press', 'bench', 'chest_press', 'db_incline', 'pushup']],
+  trunk: ['Trunk', ['pallof', 'side_plank', 'deadbug', 'carry', 'plank', 'bird_dog']],
+};
+
+/* the kinds of day, each with the needs it should meet, in the order to train them */
+export const DAYS = {
+  whole: ['Whole body', ['squat', 'hinge', 'pull', 'push', 'trunk']],
+  row: ['Rowing power', ['squat', 'hinge', 'row', 'twist']],
+  legs: ['Leg day', ['squat', 'hinge', 'single', 'lower']],
+  chest: ['Chest and push', ['press', 'overhead', 'arms']],
+  back: ['Back and pull', ['pulldown', 'row', 'rear', 'biceps']],
+  upper: ['Upper body', ['press', 'row', 'overhead', 'pulldown']],
+  core: ['Core and balance', ['brace', 'twist', 'backline', 'single']],
+};
+
+/* which of a day's needs a list of lifts meets */
+export const covers = (day, ids) =>
+  DAYS[day][1].map((need) => ({ need, label: NEEDS[need][0], met: NEEDS[need][1].some((i) => ids.includes(i)) }));
+
+/* the kind of day a list of lifts is closest to. Ties go to the first kind listed. */
+export const dayOf = (ids) =>
+  Object.keys(DAYS)
+    .map((d) => [d, covers(d, ids).filter((c) => c.met).length / DAYS[d][1].length])
+    .sort((a, b) => b[1] - a[1])[0][0];
+
+/* other lifts that do the same job: those that share a need come first, then the same main muscle, then the same area */
+export const alternatives = (id) => {
+  const same = Object.values(NEEDS)
+    .filter(([, lifts]) => lifts.includes(id))
+    .flatMap(([, lifts]) => lifts);
+  const score = (i) => (same.includes(i) ? 2 : 0) + (L[i].m[0] === L[id].m[0] ? 1 : 0);
+  return [...new Set([...same, ...Object.keys(L).filter((i) => L[i].a === L[id].a)])]
+    .filter((i) => i !== id && L[i].st !== undefined)
+    .sort((a, b) => score(b) - score(a));
+};

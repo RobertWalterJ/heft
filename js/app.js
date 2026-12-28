@@ -1,6 +1,6 @@
 /* Heft: state, training rules, screens and actions. The lifts live in lifts.js, the figure in figure.js,
    the Learn tab in learn.js, warm-ups in moves.js and the camera coach in coach.js. */
-import { AREA, L, KIT, PLAN } from './lifts.js';
+import { AREA, L, KIT, PLAN, MUSCLE, NEEDS, DAYS, covers, dayOf, alternatives } from './lifts.js';
 import { VOICES, chosen, speak, warm } from './voice.js';
 const $ = (i) => document.getElementById(i),
   esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -295,6 +295,7 @@ function tidy(j) {
     plan[k] = {
       name: txt(p.name, 40) || 'Session',
       who: txt(p.who, 40),
+      ...(DAYS[p.type] ? { type: p.type } : {}),
       ex: list(p.ex)
         .filter((e) => L[e?.[0]]?.st !== undefined)
         .map((e) => [e[0], whole(e[1], 1, 6, 3)]),
@@ -370,6 +371,7 @@ function tidy(j) {
   s.lightUntil = num(s.lightUntil);
   s.sample = !!s.sample;
   if (s.voice !== false && !VOICES[s.voice]) delete s.voice;
+  delete s.undo;
   s.knee = Object.fromEntries(Object.entries(s.knee || {}).filter(([k, v]) => L[k] && Number.isFinite(+v)));
   s.quiz = Object.fromEntries(
     Object.entries(s.quiz || {})
@@ -520,7 +522,7 @@ function today() {
   <div style="margin-top:4px">${xs
     .map((x) => {
       const g = target('me', x.id);
-      return `<button class="rowl" data-a="how" data-v="${x.id}"><b class="one">${L[x.id].n}</b><span class="n">${tgt(x.id, g)}<span class="s mute" style="font-weight:500"> · ${x.n} sets</span></span></button>`;
+      return `<button class="rowl" data-a="how" data-v="${x.id}"><img class="th" data-th="${x.id}" alt=""><b class="one">${L[x.id].n}</b><span class="n">${tgt(x.id, g)}<span class="s mute" style="font-weight:500"> · ${x.n} sets</span></span></button>`;
     })
     .join('')}</div>
   ${hard ? `<p class="s" style="margin-top:6px">Hard ${esc(hard.type.toLowerCase())} in the last day and a half: leave three reps in hand on leg work.</p>` : swapped ? '<p class="s mute hint" style="margin-top:6px">Training alone, so the bench press becomes dumbbells.</p>' : ''}`
@@ -539,15 +541,21 @@ function today() {
 function plan() {
   const ks = keys(),
     k = ks.includes(S.pt) ? S.pt : nextKey(),
-    P = S.plan[k];
+    P = S.plan[k],
+    ids = P.ex.map((e) => e[0]),
+    kind = DAYS[P.type] ? P.type : dayOf(ids),
+    cov = covers(kind, ids),
+    met = cov.filter((c) => c.met).length,
+    undo = S.undo?.k === k;
   return `<div class="scr"><div class="field"><div class="w"><h1 class="h1s">${S.days} days a week</h1><div class="row wrap" style="margin-top:12px">${[2, 3].map((n) => chip('days', n, S.days === n, n + ' days')).join('')}<button class="chip" data-a="sheet" data-v="light" aria-pressed="${light()}">${light() ? 'Lighter week on' : 'Lighter week'}</button></div></div></div>
   <div class="pad fill"><div class="scroll" role="group" aria-label="Session">${ks.map((o) => `<button class="chip sm" data-a="pt" data-v="${o}" aria-pressed="${o === k}">${esc(S.plan[o].name)}</button>`).join('')}</div>
-  <p class="s mute" style="margin:8px 0 2px">${esc(P.who)}, about ${sessMin(
+  <p class="s mute hint" style="margin:8px 0 2px">${esc(P.who)}, about ${sessMin(
     P.ex.map(([id, n]) => ({ id, n })),
     1,
   )} min. Tap a lift to change it.</p>
-  <div>${P.ex.map(([e, n], i) => `<button class="rowl" data-a="edit" data-v="${k}:${i}"><b class="one">${L[e].n}</b><span class="n">${n} × ${L[e].r.join('–')}${L[e].u || ''}</span></button>`).join('')}</div>
-  <div class="tiles" style="grid-template-columns:repeat(${k === 'X' ? 3 : 2},1fr);margin-top:auto;padding-top:10px"><button data-a="add" data-v="${k}">Add a lift</button>${k === 'X' ? '<button data-a="dropX">Remove</button>' : ''}<button data-a="nextUp" data-v="${k}" style="background:var(--ink);color:var(--bg)">Do this next</button></div></div></div>`;
+  <div>${P.ex.map(([e, n], i) => `<button class="rowl" data-a="edit" data-v="${k}:${i}"><img class="th" data-th="${e}" alt=""><b class="one">${L[e].n}</b><span class="n">${n} × ${L[e].r.join('–')}${L[e].u || ''}</span></button>`).join('')}</div>
+  <div class="row wrap" style="gap:6px;margin-top:10px"><button class="need kind" data-a="ptype" data-v="${k}" aria-label="Kind of day: ${DAYS[kind][0]}. Tap to change">${DAYS[kind][0]} ▾</button><b class="s">${met} of ${cov.length}</b>${cov.map((c) => (c.met ? `<span class="need ok">${c.label}</span>` : `<button class="need" data-a="add" data-v="${k}:${c.need}" aria-label="Missing: ${c.label}. Tap to add one">+ ${c.label}</button>`)).join('')}</div>
+  <div class="tiles" style="grid-template-columns:repeat(${k === 'X' ? 4 : 3},1fr);margin-top:auto;padding-top:10px"><button data-a="add" data-v="${k}">Add a lift</button><button data-a="${undo ? 'unvary' : 'vary'}" data-v="${k}">${undo ? 'Undo' : 'Vary it'}</button>${k === 'X' ? '<button data-a="dropX">Remove</button>' : ''}<button data-a="nextUp" data-v="${k}" style="background:var(--ink);color:var(--bg)">Do this next</button></div></div></div>`;
 }
 const trendW = () => {
   const a = [...S.weight].sort((x, y) => x.t - y.t);
@@ -719,7 +727,7 @@ function prep() {
   a.r = d ? (L[x.id].u ? d.r : Math.min(g.r, d.r)) : g.r;
   a.e = 2;
 }
-function gym() {
+function gymDraw() {
   const a = A(),
     el = $('run');
   el.hidden = !a || !a.open;
@@ -825,14 +833,10 @@ function finish() {
   <div class="ctl" style="padding-top:0"><div class="row">${me.length ? '<button class="btn" style="min-height:62px" data-a="copyS">Copy for Strava</button>' : ''}<button class="btn p grow" style="min-height:62px;font-size:21px" data-a="done">${any ? 'Save workout' : 'Leave without saving'}</button></div></div>`;
 }
 /* ---------- sheets */
-const opts = (cl, area, not) =>
-  Object.keys(L)
-    .filter((e) => e !== not && (!area || L[e].a === area))
-    .map(
-      (e) =>
-        `<button class="li" data-a="${cl}" data-v="${e}"><span><b>${L[e].n}</b><br><span class="s mute">${KIT[L[e].q]}</span></span></button>`,
-    )
-    .join('');
+/* a lift in a list: a small still of it, its name, what it works and the kit it needs */
+const liftRow = (cl, e) =>
+    `<button class="li" data-a="${cl}" data-v="${e}" style="justify-content:flex-start"><img class="th" data-th="${e}" alt=""><span><b>${L[e].n}</b><br><span class="s mute">${L[e].m.map((m) => MUSCLE[m]).join(', ')}. ${KIT[L[e].q]}</span></span></button>`,
+  opts = (cl, ids) => ids.map((e) => liftRow(cl, e)).join('');
 const dateF = (t) =>
     `<label>Date<input id="fDate" type="date" value="${iso(t || Date.now())}" max="${iso(Date.now())}"></label>`,
   X_ = '<button class="link" data-a="close">Close</button>';
@@ -862,17 +866,28 @@ const SH = {
     return `<h2>${L[x.id].n}</h2><div><button class="li" data-a="note"><b>${x.note ? 'Edit your note' : 'Add a note for next time'}</b></button>${p === 'me' && ['legs', 'hinge'].includes(L[x.id].a) ? `<button class="li" data-a="knee"><b>${x.knee ? 'Knee is fine after all' : 'Knee hurts'}</b></button>` : ''}<button class="li" data-a="extra"><b>Add a set</b></button><button class="li" data-a="sheet" data-v="join"><b>Someone joined</b></button>${p !== 'me' ? `<button class="li" data-a="out"><b>Stop logging ${esc(person(p))}</b></button>` : ''}</div>${X_}`;
   },
   swap: () =>
-    `<h2>Use this instead</h2><p class="mute">Each trains the same area.</p><div>${opts('doSwap', L[cur().id].a, cur().id)}</div>${X_}`,
+    `<h2>Use this instead</h2><p class="mute">These do the same job, closest first.</p><div>${opts('doSwap', alternatives(cur().id).slice(0, 8))}</div>${X_}`,
   edit: (v) => {
     const [k, i] = v.split(':'),
       [e, n] = S.plan[k].ex[i] || [];
     if (!e) return X_;
-    return `<h2>${L[e].n}</h2><div class="stepr"><button data-a="sets" data-v="-1" aria-label="Fewer sets">−</button><div><b>${n}</b><span>sets</span></div><button data-a="sets" data-v="1" aria-label="More sets">+</button></div><div class="row wrap"><button class="btn" data-a="how" data-v="${e}">How to do it</button><button class="btn" data-a="rmEx">Remove</button></div><h3>Swap for</h3><div>${opts('planSwap', L[e].a, e)}</div>${X_}`;
+    return `<h2>${L[e].n}</h2><div class="stepr"><button data-a="sets" data-v="-1" aria-label="Fewer sets">−</button><div><b>${n}</b><span>sets</span></div><button data-a="sets" data-v="1" aria-label="More sets">+</button></div><div class="row wrap"><button class="btn" data-a="how" data-v="${e}">How to do it</button><button class="btn" data-a="rmEx">Remove</button></div><h3>Swap for</h3><div>${opts(
+      'planSwap',
+      alternatives(e)
+        .filter((i) => !S.plan[k].ex.some((x) => x[0] === i))
+        .slice(0, 8),
+    )}</div>${X_}`;
   },
-  add: () =>
-    `<h2>Add a lift</h2>${Object.keys(AREA)
-      .map((a) => `<div><h3>${AREA[a]}</h3>${opts('planAdd', a)}</div>`)
-      .join('')}${X_}`,
+  add: (v) => {
+    const [k, need] = v.split(':'),
+      have = S.plan[k].ex.map((e) => e[0]),
+      free = (list) => list.filter((i) => !have.includes(i) && L[i].st !== undefined);
+    return `<h2>Add a lift</h2>${need ? `<div><h3>${NEEDS[need][0]}</h3>${opts('planAdd', free(NEEDS[need][1]))}</div><h3>Everything else</h3>` : ''}${Object.keys(
+      AREA,
+    )
+      .map((a) => `<div><h3>${AREA[a]}</h3>${opts('planAdd', free(Object.keys(L).filter((i) => L[i].a === a)))}</div>`)
+      .join('')}${X_}`;
+  },
   people: () =>
     `<h2>Add a training partner</h2><label>Name<input id="fName" maxlength="24" autocomplete="off"></label><button class="btn p" data-a="addPerson">Add</button>${X_}`,
   join: () => {
@@ -937,9 +952,66 @@ const COACHED = [
   'plank',
 ];
 let fig;
+/* the figure code is big, so it loads once, when first needed */
+let figMod;
+const figures = () => (figMod ||= import('./figure.js'));
+/* Lift thumbnails: any <img data-th="lift id"> gets a small still of that lift. They are drawn a few at a time
+   so the screen never stalls, and each is drawn only once. */
+const fillThumbs = () => {
+  const todo = [...document.querySelectorAll('img[data-th]:not([src])')];
+  if (!todo.length) return;
+  figures()
+    .then(({ thumb }) => {
+      const t0 = performance.now();
+      for (const im of todo) {
+        if (!im.isConnected || im.src) continue;
+        const u = thumb(im.dataset.th, L[im.dataset.th]);
+        if (u) im.src = u;
+        else im.removeAttribute('data-th');
+        if (performance.now() - t0 > 14) return requestAnimationFrame(fillThumbs);
+      }
+    })
+    .catch(() => {});
+};
+new MutationObserver(() => requestAnimationFrame(fillThumbs)).observe(document.body, {
+  childList: true,
+  subtree: true,
+});
+/* The gym screen shows a small looping figure beside the plates, so there is nothing to tap to see the lift.
+   Redrawing rebuilds the screen, so the figure's canvas is kept and put back each time. */
+let live = null;
+function attachLive() {
+  const a = A(),
+    slot = a && !a.fin && !$('run').hidden ? $('run').querySelector('.pic') : null;
+  if (!slot) return;
+  const id = cur().id,
+    b = document.createElement('button');
+  b.className = 'gf';
+  b.dataset.a = 'how';
+  b.dataset.v = id;
+  b.setAttribute('aria-label', 'How to do the ' + L[id].n.toLowerCase() + '. Tap for more');
+  slot.append(b);
+  if (live && live.id === id && !live.fig.off) return b.append(live.canvas);
+  figures()
+    .then(({ Figure }) => {
+      if (!b.isConnected) return; /* the screen was redrawn while this loaded */
+      live?.fig.stop();
+      const canvas = document.createElement('canvas');
+      b.append(canvas);
+      const fig = new Figure(canvas, { fps: 24, still: true });
+      fig.lift(id, L[id]);
+      fig.play();
+      live = { id, fig, canvas };
+    })
+    .catch(() => b.remove());
+}
+function gym() {
+  gymDraw();
+  attachLive();
+}
 async function demo(v) {
   try {
-    const { Figure } = await import('./figure.js'),
+    const { Figure } = await figures(),
       c = $('dc');
     if (!c || sheet?.v !== v) return;
     fig = new Figure(c);
@@ -1426,13 +1498,43 @@ const ACT = {
     draw();
   },
   planAdd: (v) => {
-    S.plan[sheet.v].ex.push([v, 3]);
+    S.plan[sheet.v.split(':')[0]].ex.push([v, 3]);
     shut();
     draw();
   },
   light: () => {
     S.lightUntil = light() ? 0 : Date.now() + 7 * DAY;
     shut();
+    draw();
+  },
+  ptype: (k) => {
+    const kinds = Object.keys(DAYS),
+      P = S.plan[k],
+      now = DAYS[P.type] ? P.type : dayOf(P.ex.map((e) => e[0]));
+    P.type = kinds[(kinds.indexOf(now) + 1) % kinds.length];
+    draw();
+  },
+  /* swap each lift for one that does the same job, for variety. The old list is kept so it can be undone. */
+  vary: (k) => {
+    const P = S.plan[k],
+      before = P.ex.map((e) => [...e]);
+    let n = 0;
+    for (const e of P.ex) {
+      const have = P.ex.map((x) => x[0]),
+        next = alternatives(e[0]).find((i) => !have.includes(i) && !before.some((b) => b[0] === i));
+      if (next) {
+        e[0] = next;
+        n++;
+      }
+    }
+    if (!n) return toast('No other lifts left to try');
+    S.undo = { k, ex: before };
+    draw();
+    toast(`Changed ${n} ${n === 1 ? 'lift' : 'lifts'}. Same jobs, different moves.`);
+  },
+  unvary: (k) => {
+    if (S.undo?.k === k) S.plan[k].ex = S.undo.ex;
+    delete S.undo;
     draw();
   },
   pt: (v) => {

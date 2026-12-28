@@ -1015,3 +1015,61 @@ main {
 .scr.fixed {
   flex: 1 1 0;
 }
+
+/* small stills of lifts in lists, on the same yellow as the stage */
+.th {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--go);
+  object-fit: cover;
+}
+.li .th {
+  width: 52px;
+  height: 52px;
+}
+.rowl b.one {
+  flex: 1;
+}
+/* the looping figure on the gym screen sits to the right of the plates */
+.pic {
+  gap: 8px;
+}
+.pic svg {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.gf {
+  flex: 0 0 38%;
+  min-width: 0;
+  height: 100%;
+}
+.gf:only-child {
+  flex-basis: 70%;
+}
+.gf canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* what a day needs: filled when met, outlined with a plus when missing */
+.need {
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 16px;
+  border: 2px solid var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+}
+.need.ok {
+  background: var(--ink);
+  color: var(--bg);
+}
+.need.kind {
+  background: var(--go);
+  border-color: var(--go);
+  color: #0a0a0a;
+}

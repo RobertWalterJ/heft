@@ -1,5 +1,6 @@
 /* The Learn tab: a body map, exercises to flip through, a workout builder, short lessons and a quiz. Lift facts live in L in index.html. */
 import { Figure } from './figure.js';
+import { NEEDS, DAYS, covers, dayOf, alternatives } from './lifts.js';
 /* name, what it does, what it does in the boat */
 const M = {
   quads: ['Quads', 'Straighten the knees.', 'They start the drive and do much of the work in it.'],
@@ -96,19 +97,6 @@ const LESSONS = [
     b: `<p>Training is the request. Recovery is when your body answers it.</p><ul><li><b>Sleep seven to nine hours,</b> with regular bed and wake times.</li><li><b>Leave a day</b> between sessions that work the same area hard.</li><li><b>Walk on rest days.</b> Easy movement is welcome.</li><li><b>Take an easy week</b> every six to eight weeks, or whenever several lifts slide at once.</li></ul>`,
   },
 ];
-/* builder: which areas each focus asks for, in order, and why each comes where it does */
-const FOCUS = {
-  whole: ['Whole body', ['legs', 'hinge', 'pull', 'push', 'trunk', 'pull', 'push']],
-  row: ['Rowing power', ['legs', 'hinge', 'pull', 'trunk', 'legs', 'pull', 'push']],
-  upper: ['Upper body', ['pull', 'push', 'pull', 'push', 'trunk', 'pull', 'push']],
-};
-const WHY = {
-  legs: ['Biggest lift first, while you are fresh.', 'More leg work, now that the heavy lift is done.'],
-  hinge: ['Hips and hamstrings, to match the leg push.', 'A second hinge.'],
-  pull: ['Pulling, for the back half of the stroke.', 'A second pull from a different angle.'],
-  push: ['A press, to balance the pulling.', 'A second press from a different angle.'],
-  trunk: ['Trunk last, so it is fresh for the big lifts.', 'More trunk.'],
-};
 export function create(X) {
   const { L, AREA, esc, toast } = X,
     ids = Object.keys(L),
@@ -223,69 +211,29 @@ export function create(X) {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !pg.hidden && !q('sheet').open) A.lx();
   });
-  /* ---------- builder */
-  const fits = (i, a) => {
+  /* ---------- builder: one lift for each thing the chosen kind of day needs, then second helpings while there is time */
+  const fits = (i) => {
     const l = L[i];
     return (
-      l.a === a &&
+      l.st !== undefined &&
       (B.kit === 'gym' || l.q === 'bw' || (B.kit === 'db' && l.q === 'db')) &&
       !l.solo &&
-      !(B.knee && ['split_squat', 'step_up', 'goblet', 'rev_lunge', 'squat', 'nordic'].includes(i))
+      !(B.knee && ['split_squat', 'goblet', 'rev_lunge', 'squat', 'nordic'].includes(i))
     );
   };
-  const RANK = {
-    legs: [
-      'box_squat',
-      'leg_press',
-      'hex_squat',
-      'squat',
-      'goblet',
-      'split_squat',
-      'rev_lunge',
-      'step_up',
-      'calf_raise',
-      'tib_raise',
-      'bw_squat',
-    ],
-    hinge: [
-      'rdl',
-      'db_rdl',
-      'hip_thrust',
-      'deadlift',
-      'good_morning',
-      'kb_swing',
-      'leg_curl',
-      'nordic',
-      'glute_bridge',
-    ],
-    pull: ['cable_row', 'bb_row', 'pulldown', 'pullup', 'db_row', 'face_pull', 'curl'],
-    push: ['db_bench', 'db_press', 'chest_press', 'db_incline', 'pushup', 'lat_raise', 'pushdown'],
-    trunk: ['pallof', 'side_plank', 'deadbug', 'carry', 'plank', 'bird_dog'],
-  };
   const cost = (i) => (3 * (L[i].rest + 45)) / 60,
-    total = (o) => Math.round(8 + o.reduce((a, x) => a + cost(x.id), 0));
+    total = (o) => Math.round(8 + o.reduce((a, x) => a + cost(x.id), 0)),
+    late = ['trunk', 'brace', 'twist', 'backline'];
   const build = () => {
-    const used = [],
-      out = [],
-      n = {};
-    for (const a of FOCUS[B.focus][1]) {
-      const need = a === 'trunk' && !n.trunk;
-      if (!need && out.length >= 4 && total(out) >= B.min - 4) continue;
-      const i =
-        RANK[a].find(
-          (x) =>
-            fits(x, a) &&
-            !used.includes(x) &&
-            (n[a] === undefined || L[x].m[0] !== L[used.filter((u) => L[u].a === a)[0]].m[0] || a === 'trunk'),
-        ) || RANK[a].find((x) => fits(x, a) && !used.includes(x));
-      if (!i) continue;
-      const c = [...out, { id: i, a, why: WHY[a][Math.min(1, n[a] || 0)] }];
-      if (!need && out.length >= 3 && total(c) > B.min + 3) continue;
-      out.push(c.at(-1));
-      used.push(i);
-      n[a] = (n[a] || 0) + 1;
-    }
-    B.out = [...out.filter((x) => x.a !== 'trunk'), ...out.filter((x) => x.a === 'trunk')];
+    const out = [];
+    for (const round of [0, 1])
+      for (const need of DAYS[B.focus][1]) {
+        const id = NEEDS[need][1].find((x) => fits(x) && !out.some((o) => o.id === x));
+        if (!id || (round && total([...out, { id }]) > B.min + 3)) continue;
+        out.push({ id, need, why: round ? 'A second one, from a different angle.' : NEEDS[need][0] + '.' });
+      }
+    /* trunk work goes last, so it is fresh for the big lifts */
+    B.out = [...out.filter((x) => !late.includes(x.need)), ...out.filter((x) => late.includes(x.need))];
   };
   const CY = {
       min: [
@@ -305,21 +253,14 @@ export function create(X) {
     },
     now = (k) => CY[k].find((o) => String(o[0]) === String(B[k]))[1];
   const builder = () => {
-    const cov = {};
-    B.out.forEach((x) => {
-      L[x.id].m.forEach((m) => (cov[m] = (cov[m] || 0) + 3));
-      L[x.id].h.forEach((m) => (cov[m] = (cov[m] || 0) + 1.5));
-    });
-    const hit = Object.keys(M)
-        .filter((m) => cov[m])
-        .sort((a, b) => cov[b] - cov[a]),
-      miss = Object.keys(M).filter((m) => !cov[m]),
-      noPull = !B.out.some((x) => x.a === 'pull');
+    const ids = B.out.map((x) => x.id),
+      cov = covers(B.focus, ids),
+      met = cov.filter((c) => c.met).length;
     page(
       'build',
       'Build a workout',
-      `<div class="field" style="padding-block:4px 14px"><div class="w"><h1 class="h1s">${FOCUS[B.focus][0]}</h1><p class="b" style="margin-top:6px">About ${total(B.out)} min with a warm-up, ${B.out.length} lifts, 3 sets each</p><div class="scroll" style="margin-top:10px">${Object.entries(
-        FOCUS,
+      `<div class="field" style="padding-block:4px 14px"><div class="w"><h1 class="h1s">${DAYS[B.focus][0]}</h1><p class="b" style="margin-top:6px">About ${total(B.out)} min with a warm-up, ${B.out.length} lifts, 3 sets each</p><div class="scroll" style="margin-top:10px">${Object.entries(
+        DAYS,
       )
         .map(
           ([k, v]) =>
@@ -331,13 +272,14 @@ export function create(X) {
             `<button class="chip sm" data-a="lcy" data-v="${k}" aria-label="${now(k)}. Tap to change">${now(k)} ▾</button>`,
         )
         .join('')}</div></div></div>
-    <div class="w" style="padding-block:6px 14px"><div>${B.out.map((x, i) => `<div class="rowl" style="min-height:52px"><button class="grow" data-a="how" data-v="${x.id}"><b>${L[x.id].n}</b><br><span class="s mute">${x.why}</span></button><button class="link" data-a="lswap" data-v="${i}" aria-label="Swap ${L[x.id].n}">Swap</button></div>`).join('')}</div>
-    <p class="s" style="margin-top:10px"><b>Covers:</b> ${names(hit).toLowerCase()}.${miss.length ? ` <span class="mute">Not covered: ${names(miss).toLowerCase()}.</span>` : ''}${noPull ? ' There is no good pull without equipment, so do rows on a gym day.' : ''}</p></div>`,
+    <div class="w" style="padding-block:6px 14px"><div>${B.out.map((x, i) => `<div class="rowl" style="min-height:52px"><button class="row grow" data-a="how" data-v="${x.id}"><img class="th" data-th="${x.id}" alt=""><span><b>${L[x.id].n}</b><br><span class="s mute">${x.why}</span></span></button><button class="link" data-a="lswap" data-v="${i}" aria-label="Swap ${L[x.id].n}">Swap</button></div>`).join('')}</div>
+    <div class="row wrap" style="gap:6px;margin-top:10px"><b class="s">${met === cov.length ? 'Covers all ' + cov.length : 'Covers ' + met + ' of ' + cov.length}</b>${cov.map((c) => `<span class="need${c.met ? ' ok' : ''}">${c.met ? '' : 'Missing: '}${c.label}</span>`).join('')}</div>
+    ${met < cov.length ? '<p class="s mute" style="margin-top:8px">Nothing fits the missing parts with these choices. Try more equipment or any leg work.</p>' : ''}</div>`,
       `<button class="btn p full" data-a="luse">Use this workout</button>`,
     );
   };
   /* ---------- week and lessons */
-  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const week = () => {
     const w = {},
       l = wk.l === 2 ? [1, 4] : [0, 2, 4];
@@ -359,7 +301,7 @@ export function create(X) {
     );
     const b = (k, o) =>
       `<div class="row" style="margin-top:8px"><span style="width:76px">${k === 'l' ? 'Strength' : 'Cardio'}</span>${o.map((n) => `<button class="chip" data-a="lwk" data-v="${k}:${n}" aria-pressed="${wk[k] === n}">${n}</button>`).join('')}</div>`;
-    return `<div id="wk"><h2>Try a week</h2>${b('l', [2, 3])}${b('c', [1, 2, 3])}<div class="week" style="margin-top:14px">${DAYS.map((d, i) => `<div><b>${d}</b><span class="${w[i]?.[0] || ''}">${w[i]?.[1] || 'Rest or a walk'}</span></div>`).join('')}</div></div>`;
+    return `<div id="wk"><h2>Try a week</h2>${b('l', [2, 3])}${b('c', [1, 2, 3])}<div class="week" style="margin-top:14px">${WEEK.map((d, i) => `<div><b>${d}</b><span class="${w[i]?.[0] || ''}">${w[i]?.[1] || 'Rest or a walk'}</span></div>`).join('')}</div></div>`;
   };
   const lesson = (n) => {
     n = +n;
@@ -498,21 +440,28 @@ export function create(X) {
       const P = X.S.plan;
       q('sh').innerHTML = `<h2>Add ${L[v].n} to</h2><div>${Object.keys(P)
         .filter((k) => k === 'X' || 'ABC'.slice(0, X.S.days).includes(k))
-        .map(
-          (k) =>
-            `<button class="li" data-a="ladd2" data-v="${k}:${v}"><b>${esc(P[k].name)}</b><span class="n">${P[k].ex.length} lifts</span></button>`,
-        )
+        .map((k) => {
+          const ids = P[k].ex.map((e) => e[0]),
+            kind = DAYS[P[k].type] ? P[k].type : dayOf(ids),
+            c = covers(kind, ids);
+          return `<button class="li" data-a="ladd2" data-v="${k}:${v}"><span><b>${esc(P[k].name)}</b><br><span class="s mute">${DAYS[kind][0]}, covers ${c.filter((x) => x.met).length} of ${c.length}</span></span><span class="n">${ids.length} lifts</span></button>`;
+        })
         .join('')}</div><button class="link" data-a="close">Close</button>`;
       q('sheet').showModal();
     },
     ladd2: (v) => {
       const [k, i] = v.split(':'),
-        e = X.S.plan[k].ex;
-      if (e.some((x) => x[0] === i)) return toast('It is already in there');
-      e.push([i, 3]);
+        P = X.S.plan[k];
+      if (P.ex.some((x) => x[0] === i)) return toast('It is already in there');
+      P.ex.push([i, 3]);
       X.save();
       X.shut();
-      toast('Added to ' + X.S.plan[k].name);
+      const ids = P.ex.map((e) => e[0]),
+        kind = DAYS[P.type] ? P.type : dayOf(ids),
+        c = covers(kind, ids);
+      toast(
+        `Added. ${P.name} now covers ${c.filter((x) => x.met).length} of ${c.length} for a ${DAYS[kind][0].toLowerCase()}.`,
+      );
     },
     lbuild: () => {
       build();
@@ -524,18 +473,22 @@ export function create(X) {
       build();
       builder();
     },
+    /* swap one lift for the next one that does the same job and fits the choices */
     lswap: (v) => {
-      const x = B.out[v],
-        o = RANK[x.a].filter((i) => fits(i, x.a) && (i === x.id || !B.out.some((y) => y.id === i)));
-      if (o.length < 2) return toast('Nothing else fits those choices');
-      x.id = o[(o.indexOf(x.id) + 1) % o.length];
+      const x = B.out[v];
+      x.pool ||= [x.id, ...alternatives(x.id).filter(fits)];
+      const free = x.pool.filter((i) => i === x.id || !B.out.some((y) => y.id === i));
+      if (free.length < 2) return toast('Nothing else fits those choices');
+      x.id = free[(free.indexOf(x.id) + 1) % free.length];
       builder();
     },
     luse: () => {
       if (!B.out.length) return;
+      const name = DAYS[B.focus][0].toLowerCase();
       X.S.plan.X = {
-        name: 'My ' + FOCUS[B.focus][0].toLowerCase() + ' day',
+        name: 'My ' + name + (name.endsWith('day') ? '' : ' day'),
         who: 'Built by you',
+        type: B.focus,
         ex: B.out.map((x) => [x.id, 3]),
       };
       X.S.pick = 'X';

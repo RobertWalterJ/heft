@@ -506,6 +506,50 @@ const SUITES = {
     await ctx.close();
   },
 
+  /* seeing lifts without tapping, the day checklist, and swapping for variety */
+  async program(browser, check) {
+    const { ctx, page, tap, tab, saved, text } = await open(browser, check);
+    await page.waitForFunction(() => document.querySelectorAll('#view img.th[src]').length >= 3);
+    check('lift rows on Today show a still of each lift', true);
+    await tap('start', undefined, '#view');
+    await page.waitForSelector('#run .gf canvas');
+    check('the gym screen shows the lift moving without a tap', (await page.locator('#run .gf canvas').count()) === 1);
+    await tap('w', '1', '#run');
+    check('the moving figure survives a redraw', (await page.locator('#run .gf canvas').count()) === 1);
+    await tap('hide', undefined, '#run');
+
+    await tab('plan');
+    await tap('pt', 'C');
+    const before = (await saved()).plan.C.ex.map((e) => e[0]);
+    check('a day shows what it still needs', (await page.locator('#view button.need:not(.kind)').count()) >= 1);
+    await page.locator('#view button.need:not(.kind)').first().click();
+    await page.locator('#sheet [data-a=planAdd]').first().click();
+    let now = (await saved()).plan.C.ex.map((e) => e[0]);
+    check('tapping a missing need adds a lift that meets it', now.length === before.length + 1);
+    await tap('vary', 'C', '#view');
+    const varied = (await saved()).plan.C.ex.map((e) => e[0]);
+    check(
+      'Vary it swaps lifts for equivalents',
+      varied.length === now.length && varied.filter((id, i) => id !== now[i]).length >= 2,
+    );
+    await tap('unvary', 'C', '#view');
+    check('and can be undone', JSON.stringify((await saved()).plan.C.ex.map((e) => e[0])) === JSON.stringify(now));
+    await tap('ptype', 'C', '#view');
+    check('the kind of day can be changed', !!(await saved()).plan.C.type);
+
+    await tab('learn');
+    await tap('lbuild');
+    await page.waitForSelector('#page .rowl');
+    for (const kind of ['legs', 'chest', 'back', 'core', 'whole']) {
+      await tap('lb', 'focus:' + kind);
+      check(
+        `a built ${kind} day covers everything it needs`,
+        (await text('#page .w .row.wrap b')).startsWith('Covers all'),
+      );
+    }
+    await ctx.close();
+  },
+
   /* installed: every file the app needs is cached, and it opens with no connection */
   async offline(browser, check) {
     const ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, reducedMotion: 'reduce' });

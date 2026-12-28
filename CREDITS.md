@@ -8,6 +8,7 @@ Heft includes or builds on the work below. Each keeps its own licence.
 | three.js 0.170.0 | Drawing the figure and equipment | MIT, text in `vendor/three-LICENSE.txt` | `vendor/three.module.min.js` | https://github.com/mrdoob/three.js |
 | MediaPipe Tasks Vision 0.10.21, by Google | Body tracking for the camera coach | Apache 2.0, text in `vendor/pose/LICENSE.txt` | `vendor/pose/` | https://github.com/google-ai-edge/mediapipe |
 | Pose Landmarker Lite model, by Google | The tracking model the library loads | Published with MediaPipe. Its own model card should be checked for terms. | `vendor/pose/pose_landmarker_lite.task` | https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task |
+| Kokoro-82M text-to-speech model, voices `af_heart` and `am_michael` | Recording every phrase the app speaks. Only the recordings are stored here, not the model. | Apache 2.0 | `voice/` (made by `tools/build_voice.py`) | https://github.com/thewh1teagle/kokoro-onnx |
 | Archivo typeface | All text | SIL Open Font Licence. Loaded from Google Fonts, not stored here. | none | https://fonts.google.com/specimen/Archivo |
 
 ## Made for Heft
