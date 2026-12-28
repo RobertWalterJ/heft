@@ -5,29 +5,81 @@ import { NEEDS, DAYS, KIT, RELATION, covers, alternatives, relation, changes } f
 import { BY, SRC, CARDS, WORKOUTS, LESSONS, logCards } from './cards.js';
 /* name, what it does, what it does in the boat */
 const M = {
-  quads: ['Quads', 'Straighten the knees.', 'They start the drive and do much of the work in it.'],
-  hams: ['Hamstrings', 'Bend the knees and help open the hips.', 'They link the leg push to the body swing.'],
-  glutes: ['Glutes', 'Open the hips.', 'They carry the drive from the legs into the swing.'],
-  calves: ['Calves', 'Point the feet.', 'They finish the push off the footplate.'],
-  tibs: ['Shins', 'Lift the toes and control the foot.', 'They help draw you up the slide on the recovery.'],
-  low: ['Lower back', 'Holds the spine steady.', 'It passes leg power to the handle. Train it to hold, not to bend.'],
+  quads: [
+    'Quads',
+    'The four muscles at the front of your thighs, which straighten your knees.',
+    'In rowing, they begin the drive and do much of its work.',
+  ],
+  hams: [
+    'Hamstrings',
+    'The muscles at the back of your thighs. They bend your knees and help to straighten your hips.',
+    'In rowing, they connect the push of your legs to the swing of your body.',
+  ],
+  glutes: [
+    'Glutes',
+    'The large muscles of your backside, which straighten your hips.',
+    'In rowing, they are what swings your body open during the drive.',
+  ],
+  calves: [
+    'Calves',
+    'The muscles at the back of your lower legs, which point your feet.',
+    'In rowing, they add the last part of the push against the footplate.',
+  ],
+  tibs: [
+    'Shins',
+    'The muscles along the front of your shins, which lift your toes.',
+    'In rowing, they help to draw you forward for the next stroke.',
+  ],
+  low: [
+    'Lower back',
+    'The muscles on either side of your spine, which hold it steady.',
+    'In rowing, they carry the force of your legs through to the handle.',
+  ],
   abs: [
     'Abs',
-    'Stop the spine arching and control the body.',
-    'They catch you at the finish and bring you forward again.',
+    'The muscles at the front of your trunk, which stop your back from arching.',
+    'In rowing, they stop you leaning back at the end of a stroke and bring you forward again.',
   ],
-  obl: ['Obliques', 'Resist twisting and side bending.', 'They keep you level, above all in a sweep boat.'],
-  lats: ['Lats', 'Pull the upper arms down and back.', 'They connect the arms to the body through the drive.'],
+  obl: [
+    'Obliques',
+    'The muscles at the sides of your trunk, which control twisting and leaning.',
+    'In a boat, they help to keep you steady and level.',
+  ],
+  lats: [
+    'Lats',
+    'The broad muscles of your back, which pull your upper arms down and back.',
+    'In rowing, they connect your arms to the rest of your body.',
+  ],
   upb: [
     'Upper back',
-    'Draws the shoulder blades together.',
-    'It holds the shoulders in place and finishes the stroke.',
+    'The muscles between and around your shoulder blades, which draw them together.',
+    'In rowing, they keep your shoulders in place and help to finish the stroke.',
   ],
-  chest: ['Chest', 'Pushes the arms forward.', 'It does little in the stroke. It is here for all-round strength.'],
-  sho: ['Shoulders', 'Lift and steady the arms.', 'They guide the handle, and carry the boat.'],
-  bi: ['Biceps', 'Bend the elbows.', 'They help with the arm draw at the end.'],
-  tri: ['Triceps', 'Straighten the elbows.', 'They push the hands away after the finish.'],
-  fore: ['Forearms', 'Grip.', 'They hold the handle for hundreds of strokes.'],
+  chest: [
+    'Chest',
+    'The muscles that push your arms forward and together.',
+    'They do little in rowing, so you train them for all-round strength.',
+  ],
+  sho: [
+    'Shoulders',
+    'The muscles that lift your arms and hold them steady.',
+    'You use them to guide the handle, and to carry the boat to the water.',
+  ],
+  bi: [
+    'Biceps',
+    'The muscles at the front of your upper arms, which bend your elbows.',
+    'In rowing, they help to draw the handle in at the end of the stroke.',
+  ],
+  tri: [
+    'Triceps',
+    'The muscles at the back of your upper arms, which straighten your elbows.',
+    'In rowing, they send your hands away after the finish.',
+  ],
+  fore: [
+    'Forearms',
+    'The muscles that close your hands and control your wrists.',
+    'In rowing, they hold the handle for hundreds of strokes.',
+  ],
 };
 export function create(X) {
   const { L, AREA, esc, toast } = X,
@@ -108,8 +160,8 @@ export function create(X) {
         .map(([k, t]) => `<button class="chip" data-a="larea" data-v="${k}" aria-pressed="${k === area}">${t}</button>`)
         .join(
           '',
-        )}</div>${stage}<h1 style="font-size:38px">${l.n}</h1><div class="row wrap" style="margin-top:10px">${cmp ? `<button class="chip sm" data-a="lcard" data-v="${cmp.id}" aria-pressed="true">See a common slip</button>` : ''}<button class="chip sm" data-a="lslow">Slow motion</button>${l.st !== undefined ? `<button class="chip sm" data-a="ladd" data-v="${i}">Add to a workout</button>` : ''}</div></div></div>
-    <div class="w read" id="swipe" style="padding-block:18px 28px"><p style="font-size:19px"><b>Watch for:</b> ${l.x.charAt(0).toLowerCase() + l.x.slice(1)}</p><p>${l.w}</p><div class="pills">${l.m.map((m) => `<span>${M[m][0]}</span>`).join('')}${l.h.map((m) => `<span class="hp">${M[m][0]}</span>`).join('')}</div><p class="s mute">Main muscles in black. Supporting muscles hatched. ${kitOf(l)}.</p><div><h3>Set up</h3><p>${l.set}</p></div><div><h3>Do it</h3><ol style="margin-top:6px">${l.c.map((c) => `<li>${c}</li>`).join('')}</ol></div>${l.k ? `<div><h3>Knees</h3><p>${l.k}</p></div>` : ''}${also.length ? `<div><h3>Related lifts</h3>${also.map((o) => `<button class="rowl" data-a="lsee" data-v="${o}"><span><b>${L[o].n}</b><br><span class="s mute">${[RELATION[relation(i, o)], changes(i, o).toLowerCase()].filter(Boolean).join(': ')}</span></span></button>`).join('')}</div>` : ''}<a class="link" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('how to ' + l.n + ' form')}">See real people do it</a></div>`,
+        )}</div>${stage}<h1 style="font-size:38px">${l.n}</h1><div class="row wrap" style="margin-top:10px">${cmp ? `<button class="chip sm" data-a="lcard" data-v="${cmp.id}" aria-pressed="true">See a common mistake</button>` : ''}<button class="chip sm" data-a="lslow">Slow motion</button>${l.st !== undefined ? `<button class="chip sm" data-a="ladd" data-v="${i}">Add to a workout</button>` : ''}</div></div></div>
+    <div class="w read" id="swipe" style="padding-block:18px 28px"><p style="font-size:18px">${l.w}</p><div><h3>A common mistake</h3><p>${l.x}</p></div><div class="pills">${l.m.map((m) => `<span>${M[m][0]}</span>`).join('')}${l.h.map((m) => `<span class="hp">${M[m][0]}</span>`).join('')}</div><p class="s mute">On the figure, the main muscles are black and the supporting ones are hatched. Equipment: ${kitOf(l).toLowerCase()}.</p><div><h3>Getting into position</h3><p>${l.set}</p></div><div><h3>Doing the exercise</h3><ol style="margin-top:6px">${l.c.map((c) => `<li>${c}</li>`).join('')}</ol></div>${l.k ? `<div><h3>A note about your knees</h3><p>${l.k}</p></div>` : ''}${also.length ? `<div><h3>Exercises you could do instead</h3>${also.map((o) => `<button class="rowl" data-a="lsee" data-v="${o}"><span><b>${L[o].n}</b><br><span class="s mute">${[RELATION[relation(i, o)], changes(i, o)].filter(Boolean).join('. ')}</span></span></button>`).join('')}</div>` : ''}<a class="link" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('how to ' + l.n + ' form')}">Watch videos of people doing it</a></div>`,
       `<div class="two"><button class="btn" data-a="lprev">Previous</button><button class="btn p" data-a="lnext">Next</button></div>`,
     );
     const on = pg.querySelector('#ars [aria-pressed=true]');
@@ -168,7 +220,7 @@ export function create(X) {
       'card',
       c.k,
       `<div class="field" style="padding-top:2px"><div class="w"><h1 class="h1s" style="margin-bottom:8px">${esc(c.h)}</h1>${c.a ? stages(c) : `<div class="stage" style="height:min(30vh,250px)"><canvas id="lc" role="img" aria-label="${L[c.lift].n}, moving"></canvas></div>`}</div></div>
-      <div class="w read" id="swipe" style="padding-block:16px 24px">${c.ask ? `<div id="asks" style="display:grid;gap:8px">${c.ask.map(([t], i) => `<button class="opt" data-a="lask" data-v="${c.id}:${i}">${t}</button>`).join('')}</div><div id="askr"></div>` : ''}<div id="body"${c.ask ? ' hidden' : ''} class="read">${c.p.map((t) => `<p>${esc(t)}</p>`).join('')}${c.try ? `<div class="tryit"><h3>Try this</h3><p>${c.try}</p></div>` : ''}${c.see ? `<button class="btn" data-a="lsee" data-v="${c.lift}">How to do it</button>` : ''}${c.go ? `<button class="btn" data-a="${c.go[0]}" data-v="${c.go[1]}">${c.go[2]}</button>` : ''}<p class="s mute"><b>${BY[c.by]}.</b>${c.src ? ' ' + c.src.map((x) => `<a style="color:inherit" target="_blank" rel="noopener" href="${SRC[x][1]}">${SRC[x][0]}</a>`).join('; ') + '.' : ''}</p></div></div>`,
+      <div class="w read" id="swipe" style="padding-block:16px 24px">${c.ask ? `<div id="asks" style="display:grid;gap:8px">${c.ask.map(([t], i) => `<button class="opt" data-a="lask" data-v="${c.id}:${i}">${t}</button>`).join('')}</div><div id="askr"></div>` : ''}<div id="body"${c.ask ? ' hidden' : ''} class="read">${c.p.map((t) => `<p>${esc(t)}</p>`).join('')}${c.try ? `<div class="tryit"><h3>Something to try</h3><p>${c.try}</p></div>` : ''}${c.see ? `<button class="btn" data-a="lsee" data-v="${c.lift}">How to do it</button>` : ''}${c.go ? `<button class="btn" data-a="${c.go[0]}" data-v="${c.go[1]}">${c.go[2]}</button>` : ''}<p class="s mute"><b>${BY[c.by]}.</b>${c.src ? ' ' + c.src.map((x) => `<a style="color:inherit" target="_blank" rel="noopener" href="${SRC[x][1]}">${SRC[x][0]}</a>`).join('; ') + '.' : ''}</p></div></div>`,
       `<div class="row">${c.cue ? `<button class="btn grow" data-a="lkeep" data-v="${c.id}" aria-pressed="${saved}">${saved ? 'Saved ✓' : 'Remember this'}</button>` : ''}<button class="btn p grow" data-a="lmore">Next</button></div>`,
     );
     if (c.a) two = pair(c, pg);
@@ -193,9 +245,9 @@ export function create(X) {
     mark('w-' + id);
     page(
       'workout',
-      `${mins(w)} min`,
+      `${mins(w)} minutes`,
       `<div class="field" style="padding-top:2px"><div class="w"><h1>${w.t}</h1><p style="margin:8px 0 12px;font-size:18px">${w.s}</p><div class="poster">${thumbs(w)}</div></div></div>
-      <div class="w" style="padding-block:8px 20px">${w.ex.map(([i, n]) => `<button class="rowl" data-a="how" data-v="${i}"><b class="one">${L[i].n}</b><span class="n">${n} × ${L[i].r.join('–')}${L[i].u || ''}</span></button>`).join('')}<h3 style="margin-top:14px">Why these lifts?</h3><p>${w.why}</p><p class="s mute" style="margin-top:8px">Uses ${kits(w)}. Heft fills in your own weights.</p></div>`,
+      <div class="w" style="padding-block:8px 20px">${w.ex.map(([i, n]) => `<button class="rowl" data-a="how" data-v="${i}"><b class="one">${L[i].n}</b><span class="n">${n} × ${L[i].r.join('–')}${L[i].u || ''}</span></button>`).join('')}<h3 style="margin-top:14px">Why these exercises belong together</h3><p>${w.why}</p><p class="s mute" style="margin-top:8px">You will need: ${kits(w)}${w.ex.some(([i]) => /^(db_bench|db_row|bench|db_incline)$/.test(i)) ? ' and a bench' : ''}. Heft will fill in the weights from your own log.</p></div>`,
       `<div class="row"><button class="btn" data-a="lgal">All</button><button class="btn p grow" data-a="ltake" data-v="${id}">Use for my next session</button></div>`,
     );
   };
@@ -255,7 +307,7 @@ export function create(X) {
       for (const need of DAYS[B.focus][1]) {
         const id = NEEDS[need][1].find((x) => fits(x) && !out.some((o) => o.id === x));
         if (!id || (round && total([...out, { id }]) > B.min + 3)) continue;
-        out.push({ id, need, why: round ? 'A second one, from a different angle.' : NEEDS[need][0] + '.' });
+        out.push({ id, need, why: round ? 'A second exercise, from a different angle.' : NEEDS[need][0] + '.' });
       }
     /* trunk work goes last, so it is fresh for the big lifts */
     B.out = [...out.filter((x) => !late.includes(x.need)), ...out.filter((x) => late.includes(x.need))];
@@ -284,7 +336,7 @@ export function create(X) {
     page(
       'build',
       'Build a workout',
-      `<div class="field" style="padding-block:4px 14px"><div class="w"><h1 class="h1s">${DAYS[B.focus][0]}</h1><p class="b" style="margin-top:6px">About ${total(B.out)} min with a warm-up, ${B.out.length} lifts, 3 sets each</p><div class="scroll" style="margin-top:10px">${Object.entries(
+      `<div class="field" style="padding-block:4px 14px"><div class="w"><h1 class="h1s">${DAYS[B.focus][0]}</h1><p class="b" style="margin-top:6px">About ${total(B.out)} minutes with a warm-up</p><div class="scroll" style="margin-top:10px">${Object.entries(
         DAYS,
       )
         .map(
@@ -299,7 +351,7 @@ export function create(X) {
         .join('')}</div></div></div>
     <div class="w" style="padding-block:6px 14px"><div>${B.out.map((x, i) => `<div class="rowl" style="min-height:52px"><button class="row grow" data-a="how" data-v="${x.id}"><img class="th" data-th="${x.id}" alt=""><span><b>${L[x.id].n}</b><br><span class="s mute">${x.why}</span></span></button><button class="link" data-a="lswap" data-v="${i}" aria-label="Swap ${L[x.id].n}">Swap</button></div>`).join('')}</div>
     <div class="row wrap" style="gap:6px;margin-top:10px"><b class="s">${met === cov.length ? 'Includes all ' + cov.length : 'Includes ' + met + ' of ' + cov.length}</b>${cov.map((c) => `<span class="need${c.met ? ' ok' : ''}">${c.met ? '' : 'Missing: '}${c.label}</span>`).join('')}</div>
-    ${met < cov.length ? '<p class="s mute" style="margin-top:8px">Nothing fits the missing parts with these choices. Try more equipment or any leg work.</p>' : ''}</div>`,
+    ${met < cov.length ? '<p class="s mute" style="margin-top:8px">Heft has no exercise that fits the missing parts with the choices you have made. Allowing more equipment or more leg work will usually solve this.</p>' : ''}</div>`,
       `<button class="btn p full" data-a="luse">Use this workout</button>`,
     );
   };
@@ -312,16 +364,16 @@ export function create(X) {
     const c =
       wk.l === 2
         ? [
-            [6, 'ha', 'Hard row or run, 20 to 40 min'],
-            [2, 'ea', 'Easy cardio, 30 to 45 min'],
-            [5, 'ea', 'Easy cardio, 30 to 45 min'],
+            [6, 'ha', 'Hard row or run, 20 to 40 minutes'],
+            [2, 'ea', 'Easy cardio, 30 to 45 minutes'],
+            [5, 'ea', 'Easy cardio, 30 to 45 minutes'],
           ]
         : [
-            [5, 'ha', 'Hard row or run, 20 to 40 min'],
-            [1, 'ea', 'Easy cardio, 30 to 45 min'],
-            [3, 'ea', 'Easy cardio, 30 to 45 min'],
+            [5, 'ha', 'Hard row or run, 20 to 40 minutes'],
+            [1, 'ea', 'Easy cardio, 30 to 45 minutes'],
+            [3, 'ea', 'Easy cardio, 30 to 45 minutes'],
           ];
-    (wk.c === 1 ? [[c[0][0], 'ea', 'Easy cardio, 45 to 60 min']] : c.slice(0, wk.c)).forEach(
+    (wk.c === 1 ? [[c[0][0], 'ea', 'Easy cardio, 45 to 60 minutes']] : c.slice(0, wk.c)).forEach(
       ([d, k, t]) => (w[d] = [k, t]),
     );
     const b = (k, o) =>
@@ -341,10 +393,10 @@ export function create(X) {
   };
   /* ---------- the library behind the front page */
   const GROUPS = {
-    form: ['Form checks', 'Two figures, one difference'],
-    training: ['Good questions', 'How training works'],
-    rowing: ['Rowing', 'The stroke, the erg and the gym'],
-    log: ['From your log', 'What your own sets show'],
+    form: ['Checking your technique', 'Common mistakes, shown side by side'],
+    training: ['Questions about training', 'How strength training works, and why'],
+    rowing: ['Rowing', 'The stroke, the machine and how the gym helps'],
+    log: ['From your log', 'Things worth noticing in your own training'],
   };
   const A = {
     lbrowse: () => {
@@ -353,14 +405,14 @@ export function create(X) {
       page(
         'browse',
         'Browse',
-        `<div class="w" style="padding-block:4px 20px">${row('lgal', '', 'Workouts', `${WORKOUTS.length} finished sessions, or build your own`)}${row('ldeck', '', 'Movements', `${ids.length} to flip through`)}${row('latlas', '', 'Muscles', 'Tap one to see what works it')}${Object.entries(
+        `<div class="w" style="padding-block:4px 20px">${row('lgal', '', 'Workouts', `${WORKOUTS.length} complete sessions to choose from, or build your own`)}${row('ldeck', '', 'Movements', `Learn how to do ${ids.length} exercises`)}${row('latlas', '', 'Muscles', 'See what each one does and how to train it')}${Object.entries(
           GROUPS,
         )
           .filter(([g]) => all().some((c) => c.g === g))
           .map(([g, [t, s]]) => row('lgroup', g, t, s))
           .join(
             '',
-          )}${row('llist', '', 'Longer reads', 'Two-minute lessons')}${row('mlib', '', 'Warm-ups', 'Routines and mobility')}</div>`,
+          )}${row('llist', '', 'Longer reads', 'Short articles on the main ideas')}${row('mlib', '', 'Warm-ups', 'Guided routines for before and after training')}</div>`,
       );
     },
     lgroup: (g) =>
@@ -379,7 +431,7 @@ export function create(X) {
       page(
         'gallery',
         'Workouts',
-        `<div class="w" style="padding-block:4px 20px">${WORKOUTS.map((w) => `<button class="wk-card" data-a="lwork" data-v="${w.id}"><span class="poster sm">${thumbs(w)}</span><span><b>${w.t}</b><br><span class="s mute">${mins(w)} min. ${w.s}</span></span></button>`).join('')}</div>`,
+        `<div class="w" style="padding-block:4px 20px">${WORKOUTS.map((w) => `<button class="wk-card" data-a="lwork" data-v="${w.id}"><span class="poster sm">${thumbs(w)}</span><span><b>${w.t}</b><br><span class="s mute">${mins(w)} minutes. ${w.s}</span></span></button>`).join('')}</div>`,
         `<button class="btn full" data-a="lbuild">Build my own</button>`,
       ),
     lwork: poster,
@@ -418,20 +470,20 @@ export function create(X) {
       const b = pg.querySelector('[data-a=lkeep]');
       b.textContent = on ? 'Remember this' : 'Saved ✓';
       b.setAttribute('aria-pressed', !on);
-      toast(on ? 'Removed' : `You will see it on your next ${L[c.lift].n.toLowerCase()}`);
+      toast(on ? 'Removed' : `Heft will remind you the next time you do this exercise`);
     },
     /* use a finished workout next. Your regular days are untouched, and it can be undone. */
     ltake: (v) => {
       const w = WORKOUTS.find((x) => x.id === v),
         before = { X: X.S.plan.X, pick: X.S.pick };
-      X.S.plan.X = { name: w.t, who: 'From the workouts in Learn', type: w.type, ex: w.ex.map((e) => [...e]) };
+      X.S.plan.X = { name: w.t, who: 'Chosen from the workouts in Learn', type: w.type, ex: w.ex.map((e) => [...e]) };
       X.S.pick = 'X';
       kill();
       pg.hidden = true;
       pg.innerHTML = '';
       document.body.style.overflow = '';
       X.go('today');
-      X.bar('Next session changed', 'Undo', () => {
+      X.bar('This is now your next session', 'Undo', () => {
         if (before.X) X.S.plan.X = before.X;
         else delete X.S.plan.X;
         X.S.pick = before.pick;
@@ -522,7 +574,7 @@ export function create(X) {
     ladd2: (v) => {
       const [k, i] = v.split(':'),
         P = X.S.plan[k];
-      if (P.ex.some((x) => x[0] === i)) return toast('It is already in there');
+      if (P.ex.some((x) => x[0] === i)) return toast('That exercise is already in this session');
       P.ex.push([i, 3]);
       X.save();
       X.shut();
@@ -543,7 +595,7 @@ export function create(X) {
       const x = B.out[v];
       x.pool ||= [x.id, ...alternatives(x.id).filter((i) => fits(i) && relation(x.id, i) !== 'other')];
       const free = x.pool.filter((i) => i === x.id || !B.out.some((y) => y.id === i));
-      if (free.length < 2) return toast('Nothing else fits those choices');
+      if (free.length < 2) return toast('There is nothing else that fits the choices you have made');
       x.id = free[(free.indexOf(x.id) + 1) % free.length];
       builder();
     },
@@ -562,7 +614,7 @@ export function create(X) {
       pg.innerHTML = '';
       document.body.style.overflow = '';
       X.go('today');
-      toast('Ready on Today, and saved in Plan');
+      toast('Your workout is ready on the Today screen');
     },
     lles: lesson,
     lwk: (v) => {
@@ -613,9 +665,9 @@ export function create(X) {
       const { top, first, second, work } = shown,
         row = (c) =>
           `<button class="rowl" data-a="lcard" data-v="${c.id}"><b class="two-lines">${esc(c.h)}</b></button>`;
-      return `<div class="scr"><div class="field cover"><div class="w"><div class="row sp"><h1 class="h1s">Learn</h1><div class="row"><button class="chip sm" data-a="lother">Others</button><button class="chip sm" data-a="lbrowse" aria-pressed="true">Browse</button></div></div>
-      <button class="hero" data-a="lcard" data-v="${top.id}" aria-label="${esc(top.h)}">${top.a ? stages(top) : `<div class="duo one"><figure><canvas></canvas></figure></div>`}<span class="s b">${top.k}</span><h2>${esc(top.h)}</h2></button><button class="btn k full" data-a="lcard" data-v="${top.id}">${top.a ? 'See the difference' : 'Take a look'}</button></div></div>
-      <div class="pad"><button class="wk-card" data-a="lwork" data-v="${work.id}"><span class="poster sm">${thumbs(work)}</span><span><b>${work.t}</b><br><span class="s mute">${mins(work)} min, ${work.ex.length} lifts</span></span></button>${row(first)}${row(second)}</div></div>`;
+      return `<div class="scr"><div class="field cover"><div class="w"><div class="row sp"><h1 class="h1s">Learn</h1><div class="row"><button class="chip sm" data-a="lother">Something else</button><button class="chip sm" data-a="lbrowse" aria-pressed="true">Browse</button></div></div>
+      <button class="hero" data-a="lcard" data-v="${top.id}" aria-label="${esc(top.h)}">${top.a ? stages(top) : `<div class="duo one"><figure><canvas></canvas></figure></div>`}<span class="s b">${top.k}</span><h2>${esc(top.h)}</h2></button><button class="btn k full" data-a="lcard" data-v="${top.id}">${top.a ? 'Compare them' : 'Find out'}</button></div></div>
+      <div class="pad"><button class="wk-card" data-a="lwork" data-v="${work.id}"><span class="poster sm">${thumbs(work)}</span><span><b>${work.t}</b><br><span class="s mute">${mins(work)} minutes, ${work.ex.length} exercises</span></span></button>${row(first)}${row(second)}</div></div>`;
     },
     mount: () => {
       front.forEach((f) => f.stop());

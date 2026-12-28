@@ -18,56 +18,56 @@ const ROUT = [
     id: 'lift',
     n: 'Before lifting',
     k: 'Warm-up',
-    s: 'Raise your pulse, then loosen hips, back and shoulders.',
+    s: 'Gets you warm, then loosens your hips, back and shoulders.',
     m: 'march-in-place arm-circles-small standing-hip-circles front-leg-swing good-morning-bodyweight sit-back-squat t-arms-trunk-rotation pull-aparts',
   },
   {
     id: 'row',
     n: 'Before rowing',
     k: 'Warm-up',
-    s: 'Wake up the hinge, the legs and the shoulders before you sit down.',
+    s: 'Prepares your legs, hips and shoulders for the first few strokes.',
     m: 'high-knee-march standing-cat-cow hip-hinge hinge-row-no-weight sit-back-squat standing-trunk-twist calf-raise shoulder-rolls-back',
   },
   {
     id: 'after',
     n: 'Stretch after training',
     k: 'Stretching',
-    s: 'Slow holds for legs, hips, chest and back.',
+    s: 'Slow, comfortable stretches for your legs, hips, chest and back.',
     m: 'standing-hamstring-stretch lunge-hip-flexor-stretch standing-quad-stretch wall-calf-stretch figure-four-stretch cross-body-stretch chest-opener-clasp child-pose supine-twist',
   },
   {
     id: 'hips',
     n: 'Gentle hips and legs',
     k: 'Mobility',
-    s: 'Light work with little load. Leave out anything uncomfortable.',
+    s: 'Easy movements with no weights. Leave out any that are uncomfortable.',
     m: 'glute-bridge clam-shell side-lying-leg-lift straight-leg-raise heel-slides mini-squat calf-raise standing-hamstring-curl',
   },
   {
     id: 'back',
     n: 'Back and shoulders',
     k: 'Mobility',
-    s: 'For after a day of sitting, or a long row.',
+    s: 'A good way to recover from a long row, or a long day of sitting.',
     m: 'cat-cow thread-the-needle open-book bird-dog sphinx scapular-squeeze w-squeeze chin-tuck',
   },
   {
     id: 'desk',
     n: 'Desk break',
     k: 'Mobility',
-    s: 'A few minutes on your chair.',
+    s: 'A few minutes of movement without leaving your chair.',
     m: 'chair-cat-cow chair-twist chair-chest-opener neck-side-tilt chair-figure-four wrist-flexor-stretch chair-hip-hinge',
   },
   {
     id: 'bal',
     n: 'Balance',
     k: 'Mobility',
-    s: 'Stand near a wall or table.',
+    s: 'Practise standing on one leg. Stay close to a wall or a table.',
     m: 'balance-single-leg-stand heel-to-toe-stand balance-leg-swing-front-back single-leg-mini-hinge tree-pose-kickstand',
   },
   {
     id: 'yoga',
     n: 'Easy yoga',
     k: 'Yoga',
-    s: 'A slow flow from standing down to the floor.',
+    s: 'A gentle sequence that begins standing and ends on the floor.',
     m: 'mountain-pose-breath sun-salutation-standing warrior-2 triangle-pose table-to-downward-dog low-lunge-kneeling baby-cobra yoga-child-pose supine-knee-twist savasana-rest',
   },
 ];
@@ -178,12 +178,12 @@ export function create(X) {
           (m) =>
             `<button class="li" data-a="msee" data-v="${m.id}"><b>${esc(m.n)}</b><span class="s mute" style="text-align:right;flex:none;max-width:45%">${esc(m.a)}</span></button>`,
         )
-        .join('') || '<p class="mute" style="padding-block:14px">No move by that name.</p>'
+        .join('') || '<p class="mute" style="padding-block:14px">No movement matches that name.</p>'
     );
   };
   const fail = () => {
     A.mx();
-    toast('The moves could not load. Check your signal and try again.');
+    toast('The movements could not load. Please check your connection and try again.');
   };
   const stopRun = () => {
     clearInterval(tick);
@@ -217,7 +217,7 @@ export function create(X) {
     X.save();
     page(
       esc(R.r.n),
-      `<div class="field"><div class="w"><h1>Done</h1><p style="margin-top:10px;font-size:18px">${R.r.k}, ${min} ${min === 1 ? 'minute' : 'minutes'}. It is in your log.</p></div></div><div class="w" style="display:grid;gap:12px;padding-block:20px"><button class="btn p full" data-a="mx">Close</button><button class="btn full" data-a="mlib">More routines and moves</button></div>`,
+      `<div class="field"><div class="w"><h1>Done</h1><p style="margin-top:10px;font-size:18px">${R.r.k}, ${min} ${min === 1 ? 'minute' : 'minutes'}. It is in your log.</p></div></div><div class="w" style="display:grid;gap:12px;padding-block:20px"><button class="btn p full" data-a="mx">Close</button><button class="btn full" data-a="mlib">Choose another routine</button></div>`,
     );
     R = null;
   };
@@ -259,7 +259,7 @@ export function create(X) {
               )
               .join('')}</div><div id="mls" style="margin-top:4px">${rows(d)}</div>`
       }
-      <p class="s mute" style="margin-top:12px">Moves and animations from Desk Break by Shlomy Reshef, MIT licence. Stop anything that hurts.</p></div>`,
+      <p class="s mute" style="margin-top:12px">Moves and animations from Desk Break by Shlomy Reshef, MIT licence. If something hurts, leave it out.</p></div>`,
       );
     },
     mtab: (v) => {

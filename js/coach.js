@@ -29,7 +29,7 @@ const squat = {
   hi: 152,
   first: 'hi',
   body: ['sh', 'hip', 'kn', 'an'],
-  see: 'Watching depth, chest and lowering speed.',
+  see: 'It pays attention to how deep you go, the angle of your chest and how quickly you lower the weight.',
   rules: [
     (r) => r.max.lean > 58 && ['Chest up a little more', ['chest', 'abs']],
     (r) => r.away < 0.9 && ['Slow the way down', ['thigh']],
@@ -47,7 +47,7 @@ const hinge = {
   hi: 155,
   first: 'hi',
   body: ['sh', 'hip', 'kn', 'an'],
-  see: 'Watching hips, knees and lowering speed. It cannot judge a rounded back.',
+  see: 'It pays attention to your hips, your knees and how quickly you lower the weight. It cannot tell whether your back is rounded.',
   rules: [
     (r) => r.min.knee < 118 && ['Less knee bend. Send the hips back', ['shank', 'thigh']],
     (r) => r.max.hip < 153 && ['Finish standing tall', ['pelvis']],
@@ -65,7 +65,7 @@ export const WATCH = {
     hi: 152,
     first: 'lo',
     body: ['sh', 'hip', 'kn', 'an'],
-    see: 'Watching the finish and your chest.',
+    see: 'It pays attention to the angle of your chest and whether you finish standing tall.',
     rules: [
       (r) => r.max.lean > 64 && ['Chest up a little more', ['chest', 'abs']],
       (r) => r.max.knee < 155 && ['Finish standing tall', ['pelvis']],
@@ -76,7 +76,7 @@ export const WATCH = {
   deadlift: {
     ...hinge,
     first: 'lo',
-    see: 'Watching the finish and your speed. It cannot judge a rounded back.',
+    see: 'It checks whether you finish standing tall. It cannot tell whether your back is rounded.',
     rules: [(r) => r.max.hip < 153 && ['Finish standing tall', ['pelvis']]],
   },
   bb_row: {
@@ -85,7 +85,7 @@ export const WATCH = {
     hi: 135,
     first: 'hi',
     body: ['sh', 'el', 'wr', 'hip'],
-    see: 'Watching the pull and how still your body stays.',
+    see: 'It pays attention to the pull and to how still your upper body stays.',
     rules: [
       (r) => r.max.lean - r.min.lean > 17 && ['Hold the hinge. Let the arms do it', ['chest', 'abs']],
       (r) => r.back < 0.7 && ['Lower it slower', ['uarm']],
@@ -97,7 +97,7 @@ export const WATCH = {
     hi: 140,
     first: 'lo',
     body: ['sh', 'el', 'wr', 'hip'],
-    see: 'Watching the lockout and how far you lean back.',
+    see: 'It checks whether your arms straighten fully and how far you lean back.',
     rules: [
       (r) => r.max.lean > 24 && ['Ribs down, less lean back', ['chest', 'abs']],
       (r) => r.back < 0.7 && ['Lower it slower', ['uarm']],
@@ -109,13 +109,13 @@ export const WATCH = {
     hi: 135,
     first: 'hi',
     body: ['sh', 'el', 'wr', 'hip', 'an'],
-    see: 'Watching depth and a straight body.',
+    see: 'It pays attention to how low you go and whether your body stays straight.',
     rules: [
       (r) => r.min.line < 155 && ['Keep hips level with shoulders', ['pelvis', 'abs']],
       (r) => r.away < 0.6 && ['Slow the way down', ['uarm']],
     ],
   },
-  plank: { hold: 1, body: ['sh', 'hip', 'an'], see: 'Timing the hold while your body stays straight.' },
+  plank: { hold: 1, body: ['sh', 'hip', 'an'], see: 'It times you for as long as your body stays straight.' },
 };
 export class Judge {
   constructor(id) {
@@ -266,8 +266,8 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
     flash = 0,
     last = -1,
     wake;
-  root.innerHTML = `<div class="cam"><video id="cv" playsinline muted></video><canvas id="co"></canvas><div class="ct"><button class="chip" data-c="x">Close</button><button class="chip" data-c="flip">Flip camera</button></div><div class="cm"><canvas id="cf"></canvas></div><div class="cb"><div class="big" id="cn">${w.hold ? '0:00' : '0'}</div><p id="cq">Getting the camera ready. The first time downloads about 16 MB.</p></div></div>
-  <div class="cd"><h2></h2><p class="s mute">Prop the phone at hip height, two to three metres to your side, with your whole body in view. ${w.see}</p><div class="row"><button class="btn" data-c="again">Restart</button><button class="btn p grow" data-c="use">${w.hold ? 'Use this time' : 'Use this count'}</button></div><p class="s mute">Video stays on this phone and is never saved. This is an experiment and it can be wrong. It counts and points things out. It cannot tell you a lift is safe.</p></div>`;
+  root.innerHTML = `<div class="cam"><video id="cv" playsinline muted></video><canvas id="co"></canvas><div class="ct"><button class="chip" data-c="x">Close</button><button class="chip" data-c="flip">Flip camera</button></div><div class="cm"><canvas id="cf"></canvas></div><div class="cb"><div class="big" id="cn">${w.hold ? '0:00' : '0'}</div><p id="cq">The camera is getting ready. The first time you use it, Heft downloads about 16 MB.</p></div></div>
+  <div class="cd"><h2></h2><p class="s mute">Stand your phone at about hip height, two or three metres to one side of you, so that your whole body is in the picture. ${w.see}</p><div class="row"><button class="btn" data-c="again">Restart</button><button class="btn p grow" data-c="use">${w.hold ? 'Use this time' : 'Use this count'}</button></div><p class="s mute">The video never leaves your phone and is not saved. This is an experiment, so expect some mistakes, and do not rely on it to tell you whether a lift is safe.</p></div>`;
   root.querySelector('h2').textContent = name;
   const q = (i) => root.querySelector('#' + i),
     vid = q('cv'),
@@ -313,7 +313,7 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
       try {
         await cam();
       } catch (e) {
-        tell('That camera would not open.');
+        tell('That camera could not be opened.');
       }
     }
     if (a === 'again') {
@@ -333,8 +333,8 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
   } catch (e) {
     tell(
       e?.name === 'NotAllowedError'
-        ? 'The camera is blocked here. It works in the installed app once you allow it.'
-        : 'No camera could be opened.',
+        ? 'Heft does not have permission to use your camera. You can allow it in your browser settings.'
+        : 'Heft could not find a camera.',
     );
     return { stop };
   }
@@ -342,7 +342,7 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
   try {
     det = await loadPose();
   } catch (e) {
-    tell('Body tracking could not load. Check your signal and try again.');
+    tell('The rep counter could not load. Please check your connection and try again.');
     return { stop };
   }
   if (!run) return { stop };
@@ -354,7 +354,7 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
     fig.dist = 4.6;
     fig.az = 0.35;
   } catch (e) {}
-  tell('Step into view, side on.');
+  tell('Step into the picture, with one side facing the camera.');
   const loop = () => {
     if (!run) return;
     requestAnimationFrame(loop);
@@ -373,7 +373,7 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
     g.clearRect(0, 0, cv.width, cv.height);
     if (!P) {
       seen = 0;
-      if (started && t - flash > 2500) tell('I lost you. Step back into view.');
+      if (started && t - flash > 2500) tell('You are out of the picture. Step back in when you are ready.');
       return;
     }
     const vis = (s) => w.body.reduce((a, k) => a + (P[IX[k][s]].visibility ?? 1), 0) / w.body.length,
@@ -412,7 +412,11 @@ export async function open(root, { id, name, voice, onUse, onClose }) {
     if (!good) {
       seen = 0;
       if (t - flash > 2500)
-        tell(inside ? 'Turn side on so I can see your whole side.' : 'Move back until your whole body fits.');
+        tell(
+          inside
+            ? 'Turn so that one side of your body faces the camera.'
+            : 'Move back until your whole body is in the picture.',
+        );
       return;
     }
     if (++seen < 8) return;

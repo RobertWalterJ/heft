@@ -30,6 +30,7 @@ Strength log, planner and gym partner. Static files, no build step.
 - The rep counter is experimental and stays out of the main buttons. It only says what one camera can judge. It cannot see a rounded back, so never claim it. No video is saved or sent.
 - Saved data lives under `heft:state`. Old saves must keep loading.
 - No em dashes in code, UI or docs.
+- Follow the writing guide in `docs/DESIGN.md` under Words. Full sentences, textbook author in Learn, thoughtful coach in the gym. Never compress into fragments. The camera cue phrases in `js/coach.js` are recorded, so changing one means rebuilding `voice/`.
 - Demonstrations are drawn by `figure.js`. Do not add photos or clips without a clear licence.
 - Superseded files go in `_obsolete/`, not the bin. Nothing there is loaded by the app.
 

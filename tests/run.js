@@ -259,13 +259,19 @@ const SUITES = {
         (await page.locator('#page .duo canvas').first().screenshot()).length > 4000,
     );
     await tap('lkeep');
-    check('a cue can be saved', (await saved()).cues.rdl === 'Hips back. Bar close.');
+    check(
+      'a cue can be saved',
+      (await saved()).cues.rdl === 'Push your hips back and keep the bar close to your legs.',
+    );
     await tap('lx');
     await page.click('nav [data-v=today]');
     await tap('pick', 'B', '#view');
     await tap('start', undefined, '#view');
     await page.waitForSelector('#run h2');
-    check('and shows at the gym', (await text('#run .field')).includes('Hips back. Bar close.'));
+    check(
+      'and shows at the gym',
+      (await text('#run .field')).includes('Push your hips back and keep the bar close to your legs.'),
+    );
     await tap('sheet', 'more', '#run');
     await tap('dropCue');
     check('and can be dropped', !(await saved()).cues.rdl);

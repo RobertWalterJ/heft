@@ -43,6 +43,18 @@ The figure is an anatomical illustration brought into three dimensions: the plat
 
 ## Words
 
-- Short, plain and direct. Say what the lifter should do.
-- Name things the way rowers and lifters do: the catch, the drive, a set, a rep, reps left.
-- One caution in one place, not warnings scattered through the screens.
+Two voices, one writer.
+
+**Where someone is reading** (Learn, lessons, exercise pages), write like the author of an excellent textbook who respects the reader and wants the idea to be understood. Explain why before you give the instruction. Introduce a term and say what it means. Use an everyday comparison when it helps. Say what is uncertain.
+
+**Where someone is training** (targets, prompts, instructions), write like an experienced, thoughtful coach talking to an intelligent adult who is fairly new to this. One or two complete sentences: what to do, and the reason if it is not obvious.
+
+In both:
+
+- Write complete, natural sentences. Being concise comes from knowing what you mean, not from leaving words out. Avoid strings of fragments such as "Hips back. Bar close."
+- Do not be clever at the reader's expense. If a line has to be read twice, rewrite it.
+- Prefer the ordinary word. Say equipment rather than kit, repeat rather than run back.
+- Titles are real questions or plain descriptions, and the text answers them.
+- Buttons and labels may be short, but they must say what happens.
+- Never sound more certain than the evidence. Keep findings, coaching habits and Heft's own rules apart.
+- Coaching lines on the gym screen must fit in two lines on a 360 pixel phone.
