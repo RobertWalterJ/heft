@@ -888,14 +888,22 @@ const OWN_WAY = [
   'side_plank',
   'nordic',
   'hex_squat',
+  'deadlift',
+  'good_morning',
+  'db_incline',
+  'deadbug',
 ];
+/* these pairs share a place in a day, but train different muscles */
+const APART = ['lower', 'arms'];
 const JOBS = Object.entries(NEEDS).filter(([k]) => !['pull', 'push', 'trunk'].includes(k));
 export const RELATION = { same: 'The same movement', similar: 'A similar purpose', other: 'A different emphasis' };
 export const relation = (a, b) => {
-  const share = JOBS.some(([, [, lifts]]) => lifts.includes(a) && lifts.includes(b));
+  const share = JOBS.some(([k, [, lifts]]) => !APART.includes(k) && lifts.includes(a) && lifts.includes(b));
   if (!share) return 'other';
   return OWN_WAY.includes(a) || OWN_WAY.includes(b) ? 'similar' : 'same';
 };
+/* whether two lifts can fill the same place in a day */
+export const sameNeed = (a, b) => JOBS.some(([, [, lifts]]) => lifts.includes(a) && lifts.includes(b));
 const NEED = {
   Kettlebell: 'a kettlebell',
   'Pull-up bar': 'a pull-up bar',

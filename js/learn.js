@@ -1,7 +1,20 @@
 /* The Learn tab: a front page that changes, cards and comparisons to flip through, finished workouts, the movement deck,
    the muscle atlas, a workout builder and longer reads. The words live in js/cards.js and js/lifts.js. */
 import { Figure } from './figure.js';
-import { NEEDS, DAYS, KITS, RELATION, covers, alternatives, relation, changes, kitOf, hasKit, lower } from './lifts.js';
+import {
+  NEEDS,
+  DAYS,
+  KITS,
+  RELATION,
+  covers,
+  alternatives,
+  relation,
+  sameNeed,
+  changes,
+  kitOf,
+  hasKit,
+  lower,
+} from './lifts.js';
 import { BY, SRC, CARDS, WORKOUTS, LESSONS, logCards } from './cards.js';
 /* name, what it does, what it does in the boat */
 const M = {
@@ -595,10 +608,10 @@ export function create(X) {
       build();
       builder();
     },
-    /* swap one lift for the next one that does the same job and fits the choices */
+    /* swap one lift for the next one that fills the same place in the day and fits the choices */
     lswap: (v) => {
       const x = B.out[v];
-      x.pool ||= [x.id, ...alternatives(x.id).filter((i) => fits(i) && relation(x.id, i) !== 'other')];
+      x.pool ||= [x.id, ...alternatives(x.id).filter((i) => fits(i) && sameNeed(x.id, i))];
       const free = x.pool.filter((i) => i === x.id || !B.out.some((y) => y.id === i));
       if (free.length < 2) return toast('There is nothing else that fits the choices you have made');
       x.id = free[(free.indexOf(x.id) + 1) % free.length];

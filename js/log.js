@@ -49,15 +49,17 @@ export function decide({ log, p, e, lift, now, light, report, tools }) {
   const d = { base, latest: base === h[0], w: base.sets[0].w, r: lo },
     why = unclear(base);
   if (why) return { ...d, code: why, manual: true, w: 0, light };
-  if (light) return { ...d, code: 'light', w: tools.down(d.w) };
-  if (now - h[0].t > 21 * 864e5) return { ...d, code: 'away', w: tools.down(d.w) };
+  /* cut is the share taken off, which is 0 when the weight is already as light as it goes */
+  const lower = (f) => ({ ...f, w: tools.down(f.w), cut: f.w ? 1 - tools.down(f.w) / f.w : 0 });
+  if (light) return { ...lower(d), code: 'light' };
+  if (now - h[0].t > 21 * 864e5) return { ...lower(d), code: 'away' };
   const rated = base.sets.map((s) => effort(s.e)).filter((v) => v !== null),
     f = { ...d, min: low(base), rated: rated.length, zeros: rated.filter((v) => v === 0).length };
   if (f.min < lo) {
     /* two misses count only when they are neighbours, both sessions are clear, and nothing came in between */
     const b = h[1];
-    if (f.latest && f.w && b && !b.light && !unclear(b) && low(b) < lo && b.sets[0].w >= f.w - 0.05)
-      return { ...f, code: 'reduce', w: tools.down(f.w), prev: b };
+    if (f.latest && lower(f).cut && b && !b.light && !unclear(b) && low(b) < lo && b.sets[0].w >= f.w - 0.05)
+      return { ...lower(f), code: 'reduce', prev: b };
     return { ...f, code: 'miss' };
   }
   if (f.zeros) return { ...f, code: 'hold', r: Math.min(hi, f.min) };
@@ -73,6 +75,8 @@ export function explain(d, lift, load) {
     each = num(d.r) + ' in each set',
     at = d.w ? ' at ' + load(d.w) : '',
     [lo, hi] = lift.r,
+    /* on light dumbbells one step is far more than 10% */
+    less = d.cut > 0.15 ? 'the next weight down' : 'about 10% less weight',
     last = d.latest === false ? 'On ' + longDate(d.base.t) : 'Last time',
     what = lift.q === 'bw' ? 'today’s target' : 'today’s weight',
     review = ` Review the sets before choosing ${what}.`,
@@ -133,16 +137,14 @@ export function explain(d, lift, load) {
           ? 'This is a lighter week. Keep the weight easy and concentrate on moving well.'
           : `This is a lighter week. Aim for ${each} and concentrate on moving well.`,
         why:
-          (d.w
-            ? 'During a lighter week, Heft suggests about 10% less weight'
-            : 'During a lighter week, Heft suggests') +
-          ` ${d.w ? 'and ' : ''}the lower end of the range for each exercise.` +
+          (d.cut ? `During a lighter week, Heft suggests ${less}` : 'During a lighter week, Heft suggests') +
+          ` ${d.cut ? 'and ' : ''}the lower end of the range for each exercise.` +
           back,
       };
     case 'away':
       return {
-        line: `It has been more than three weeks, so ${d.w ? 'this is a little lighter to ease you back in' : 'begin with ' + each}.`,
-        why: `You last logged this exercise on ${longDate(d.base.t)}. After more than three weeks, Heft suggests ${d.w ? 'about 10% less weight' : 'returning to the lower end of the range'}.`,
+        line: `It has been more than three weeks, so ${d.cut ? 'this is a little lighter to ease you back in' : 'begin with ' + each + at}.`,
+        why: `You last logged this exercise on ${longDate(d.base.t)}. After more than three weeks, Heft suggests ${d.cut ? less : 'returning to the lower end of the range'}.`,
       };
     case 'up':
       return {
@@ -169,7 +171,7 @@ export function explain(d, lift, load) {
     case 'reduce':
       return {
         line: `Try for ${each}${at}. That is lighter than last time.`,
-        why: `On ${longDate(d.prev.t)} and again on ${longDate(d.base.t)}, at least one set fell short of ${num(lo)}. Heft suggests about 10% less weight so that you can build up again.`,
+        why: `On ${longDate(d.prev.t)} and again on ${longDate(d.base.t)}, at least one set fell short of ${num(lo)}. Heft suggests ${less} so that you can build up again.`,
       };
     default: {
       const more = d.r - d.min;

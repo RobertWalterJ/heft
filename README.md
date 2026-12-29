@@ -27,8 +27,9 @@ Your log is stored only in the browser on your device. Settings has a backup you
 |---|---|
 | `index.html` | The page: markup only |
 | `css/app.css` | All styles |
-| `js/app.js` | State, training rules, screens and actions |
+| `js/app.js` | State, screens and actions |
 | `js/back.js` | What the phone's back button does on each screen |
+| `js/schedule.js` | Which session is on which day |
 | `js/log.js` | What Heft suggests from your log, and how it explains it |
 | `js/lifts.js` | The lift library and the default plan |
 | `js/cards.js` | Everything Learn says: cards, workouts, longer reads and their sources |

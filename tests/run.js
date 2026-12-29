@@ -1128,6 +1128,89 @@ const SUITES = {
     await ctx.close();
   },
 
+  /* the rules in schedule.js, without a screen. 4 January 2027 is a Monday. */
+  async schedule(browser, check) {
+    const { ctx, page } = await open(browser, check);
+    const out = await page.evaluate(async () => {
+      const c = await import('/js/schedule.js'),
+        at = (d, m = 0) => +new Date(2027, m, d, 12),
+        make = (o = {}) => ({ days: 3, plan: { A: {}, B: {}, C: {} }, log: [], dates: {}, hours: {}, times: {}, ...o }),
+        week = (S, d = 4) => Array.from({ length: 7 }, (_, i) => c.planOn(S, at(d + i)) || '-').join(''),
+        done = (k, t) => ({ plan: k, t }),
+        out = {};
+      /* one session given a day leaves the others their turns */
+      let S = make();
+      c.setWeekday(S, 'A', at(5), '', at(5));
+      S.log.push(done('A', at(5)));
+      out.others = c.nextUp(S, at(6)).k;
+      S.log.push(done('B', at(6)));
+      out.third = c.nextUp(S, at(7)).k;
+      S.log.push(done('C', at(7)));
+      out.then = c.nextUp(S, at(8));
+      /* today's plan comes before a session with no day */
+      out.today = c.nextUp(S, at(12)).k;
+      /* two days, then three */
+      S = make({ days: 2, week: { A: 2, B: 5 } });
+      S.days = 3;
+      out.gained = [c.unplaced(S).join(), c.nextUp(S, at(4)).k];
+      /* a hidden third session cannot share a day */
+      S = make({ days: 2, week: { A: 1, B: 3, C: 5 } });
+      c.setWeekday(S, 'B', at(8), '', at(4));
+      S.days = 3;
+      out.hidden = [week(S), c.unplaced(S).join()];
+      /* there and back again leaves nothing behind */
+      S = make({ week: { A: 1, B: 3 }, hours: { A: '18:00' } });
+      c.setDate(S, 'B', at(11), '07:00', at(5));
+      out.traded = week(S, 11);
+      c.setDate(S, 'A', at(11), '18:00', at(5));
+      out.back = [week(S, 11), Object.keys(S.dates).length + Object.keys(S.times).length];
+      c.setWeekday(S, 'A', at(5), '', at(5));
+      out.moved = week(S, 11);
+      /* a day chosen twice, a rest day, and a one-off workout */
+      S = make({ week: { A: 1, B: 3, C: 5 } });
+      S.plan.X = {};
+      c.setDate(S, 'X', at(6), '', at(4));
+      out.oneOff = week(S);
+      c.dropOneOff(S);
+      c.setDate(S, '-', at(4), '', at(4));
+      out.rest = [week(S), week(S, 11)];
+      /* any changes in any order: no session twice in a usual week, no two on one day, no idle entries */
+      let seed = 7;
+      const pick = (n) => (seed = (seed * 48271) % 2147483647) % n;
+      out.odd = 0;
+      for (let run = 0; run < 300; run++) {
+        S = make({ days: 2 + pick(2) });
+        for (let i = 0; i < 12; i++) {
+          if (!pick(6)) S.days = 5 - S.days;
+          const k = [...c.order(S), '-'][pick(S.days + 1)],
+            t = at(4 + pick(28));
+          (pick(2) ? c.setWeekday : c.setDate)(S, k, t, ['', '07:00', '18:30'][pick(3)], at(4));
+          if ((c.planOn(S, t) || '-') !== k) out.odd++;
+          const v = Object.values(S.week || {});
+          if (new Set(v).size !== v.length) out.odd++;
+          if (!c.nextUp(S, at(4)).k) out.odd++;
+        }
+      }
+      /* the clocks change on 14 March 2027 */
+      out.clocks =
+        Array.from({ length: 7 }, (_, i) => c.iso(c.dayAt(c.monday(at(14, 2)), i))).join() ===
+        '2027-03-08,2027-03-09,2027-03-10,2027-03-11,2027-03-12,2027-03-13,2027-03-14';
+      return out;
+    });
+    check('sessions with no day still come up', out.others === 'B' && out.third === 'C');
+    check('then the next planned day', out.then.k === 'A' && out.then.i === 4 && out.today === 'A');
+    check('a third session is offered when you add a day', out.gained.join() === 'C,C');
+    check(`a hidden session gives up its day (${out.hidden})`, out.hidden.join() === 'A---B--,C');
+    check(`two sessions trade for one week (${out.traded})`, out.traded === 'B-A----');
+    check(`and trading back leaves nothing behind (${out.back})`, out.back.join() === 'A-B----,0');
+    check(`so a later weekly change is clean (${out.moved})`, out.moved === '-AB----');
+    check('a one-off can have a date and give it up', out.oneOff === 'A-X-C--');
+    check('a rest day is for that date only', out.rest.join() === '--B-C--,A-B-C--');
+    check(`any order of changes keeps the week sound (${out.odd})`, out.odd === 0);
+    check('a change of clocks moves nothing', out.clocks);
+    await ctx.close();
+  },
+
   /* the month in Plan */
   async month(browser, check) {
     for (const size of [
@@ -1231,6 +1314,100 @@ const SUITES = {
       check('and opens the record', (await text('#sheet')).includes('Copy for Strava'));
       await ctx.close();
     }
+  },
+
+  /* faults found by the reviews of 0.14.3, on the real screens */
+  async review(browser, check) {
+    const { ctx, page, tap, tab, saved, text } = await open(browser, check);
+    const DAY = 864e5,
+      put = async (f, arg) => {
+        await page.evaluate(
+          ([f, arg]) => {
+            const s = JSON.parse(localStorage['heft:state']);
+            new Function('s', 'arg', f)(s, arg);
+            localStorage['heft:state'] = JSON.stringify(s);
+          },
+          [f, arg],
+        );
+        await page.reload();
+        await page.waitForSelector('#view .scr');
+      },
+      set = (e, days, w, reps) => ({
+        id: 'z' + e + days,
+        t: Date.now() - days * DAY,
+        end: Date.now() - days * DAY + 3e6,
+        plan: 'B',
+        name: 'Test',
+        who: ['me'],
+        ex: [{ id: e, n: 3, of: 3, sets: { me: reps.map((r) => ({ w, r, e: 2 })) } }],
+      });
+    /* light weights: never to nothing */
+    const kg = 1 / 2.2046226;
+    const line = async (e, logs, light) => {
+      await put(
+        `s.log = arg.logs; s.cardio = []; s.tests = []; s.reports = []; s.act = null; s.week = undefined; s.lightUntil = arg.light; s.plan.B.ex = [[arg.e, 3]]; s.pick = 'B'; s.sample = false;`,
+        { e, logs, light: light ? Date.now() + DAY : 0 },
+      );
+      await tap('start', undefined, '#view');
+      const s = await saved();
+      return { w: Math.round(s.act.w / kg), t: await text('#run .field') };
+    };
+    let x = await line('lat_raise', [set('lat_raise', 5, 5 * kg, [9, 9, 9]), set('lat_raise', 2, 5 * kg, [8, 8, 8])]);
+    check(`two misses at 5 lb stay at 5 lb (${x.w})`, x.w === 5 && !x.t.includes('lighter than last time'));
+    x = await line('lat_raise', [set('lat_raise', 2, 5 * kg, [15, 15, 15])], true);
+    check(`a lighter week at 5 lb stays at 5 lb (${x.w})`, x.w === 5);
+    x = await line('squat', [set('squat', 5, 45 * kg, [3, 3, 3]), set('squat', 2, 45 * kg, [3, 3, 3])]);
+    check(`an empty bar is not reduced (${x.w})`, x.w === 45);
+    x = await line('squat', [set('squat', 5, 200 * kg, [3, 3, 3]), set('squat', 2, 200 * kg, [3, 3, 3])]);
+    check(`a heavy lift still comes down by 10% (${x.w})`, x.w === 180 && x.t.includes('lighter than last time'));
+    /* labels */
+    const rel = await page.evaluate(async () => {
+      const { relation } = await import('/js/lifts.js');
+      return [
+        ['lat_raise', 'pushdown'],
+        ['calf_raise', 'tib_raise'],
+        ['rdl', 'deadlift'],
+        ['plank', 'deadbug'],
+        ['rdl', 'db_rdl'],
+      ]
+        .map((p) => relation(...p))
+        .join();
+    });
+    check(`exercises are only called the same when they are (${rel})`, rel === 'other,other,similar,similar,same');
+    /* a recent test counts as hard work */
+    await put(`s.act = null; s.tests = [{ id: 'q', t: Date.now() - 36e5, kind: '2k', m: 2000, sec: 500 }];`);
+    check('a hard erg test is mentioned', (await text('#view')).includes('You did a 2k test'));
+    /* company does not replace what is planned today */
+    await put(
+      `s.pick = null; s.log = []; s.people = [{ id: 'me', name: 'You' }, { id: 'p1', name: 'Sam' }]; s.week = { B: new Date().getDay() };`,
+    );
+    await tap('sel', 'p1');
+    check(
+      'adding a partner keeps today’s plan',
+      (await saved()).pick !== 'A' && (await text('#view')).includes('Planned today'),
+    );
+    /* two workouts on one day */
+    await put(
+      `s.log = [1, 2].map((n) => ({ id: 'two' + n, t: Date.now() - n * 6e4, end: Date.now(), plan: 'A', name: 'Workout ' + n, who: ['me'], ex: [{ id: 'rdl', n: 1, of: 1, sets: { me: [{ w: 50, r: 8, e: 2 }] } }] })); s.pv = 'm';`,
+    );
+    await tab('plan');
+    check('each workout of the day can be opened', (await page.locator('#view .picked [data-a=open]').count()) === 2);
+    check('sessions with no day are named', (await text('#view')).includes('have no day yet'));
+    /* a rest timer survives a reload, and a second tab */
+    await tab('today');
+    await put(`s.log = []; s.pick = 'A'; s.sel = ['me'];`);
+    await tap('start', undefined, '#view');
+    await tap('log');
+    const two = await ctx.newPage();
+    await two.goto(BASE);
+    await two.waitForSelector('#run .field');
+    await page.waitForTimeout(400);
+    check('a rest keeps running with a second tab open', (await saved()).act.rest.me > Date.now());
+    await two.close();
+    await page.reload();
+    await page.waitForSelector('#run .field');
+    check('and after a reload', (await saved()).act.rest.me > Date.now() && (await page.locator('#rst').count()) === 1);
+    await ctx.close();
   },
 
   /* the week in Plan: seeing and changing what is on which day, and Today following it */

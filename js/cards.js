@@ -296,7 +296,7 @@ export const CARDS = [
     src: ['thiele', 'lawton'],
     p: [
       'Rowers with stronger legs tend to record faster 2,000 metre times. That is encouraging, but it does not prove that the strength caused the speed. Perhaps people who train more simply become better at both.',
-      'A more convincing test is to give rowers strength training and see what happens to their rowing. When researchers combined studies of that kind, they found improvements in leg strength and in rowing performance. The improvements were real, but small.',
+      'A more convincing test is to give rowers strength training and see what happens to their rowing. When researchers combined studies of that kind, they found small improvements in leg strength and in rowing performance. The rowing result was only just clear of chance, so it is likely rather than certain.',
       'This makes sense when you consider what a race demands. Strength affects how hard you can push on a single stroke. A 2,000 metre race asks you to do that around two hundred times, with good timing and sensible pacing. The gym can raise the ceiling, but rowing is still what teaches you to reach it.',
     ],
   },
