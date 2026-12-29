@@ -35,16 +35,18 @@ export const planOn = (S, t) => {
   return keys(S).includes(own) ? own : usual(S, t);
 };
 export const timeOn = (S, t) => S.times[iso(t)] ?? (S.hours[planOn(S, t)] || '');
-const did = (x, k) => (x.plan === k && !x.counts) || x.counts === k;
+/* a one-off done before the present one was made is a different workout */
+const did = (S, x, k) =>
+  !x.extra && ((x.plan === k && !x.counts) || x.counts === k) && !(k === 'X' && x.t < (S.plan.X?.at || 0));
 /* a session done earlier or later in the same week than planned is still done, and so is one an alternative stood in for */
-export const doneIn = (S, k, t) => S.log.find((x) => did(x, k) && monday(x.t) === monday(t));
+export const doneIn = (S, k, t) => S.log.find((x) => did(S, x, k) && monday(x.t) === monday(t));
 /* whether a workout has already been done on a day, not counting extras */
 export const trained = (S, t) => S.log.some((x) => !x.extra && iso(x.t) === iso(t));
 export const scheduled = (S) => order(S).some((k) => S.week?.[k] != null);
 /* the sessions that have no weekday, once at least one has */
 export const unplaced = (S) => (scheduled(S) ? order(S).filter((k) => S.week[k] == null) : []);
 
-const lastDone = (S, k) => Math.max(0, ...S.log.filter((x) => did(x, k)).map((x) => x.t));
+const lastDone = (S, k) => Math.max(0, ...S.log.filter((x) => did(S, x, k)).map((x) => x.t));
 const longestAgo = (S, ks) => ks.reduce((a, b) => (lastDone(S, b) < lastDone(S, a) ? b : a));
 
 /* the days of this week whose session was not done and has not been moved to a later day, earliest first */

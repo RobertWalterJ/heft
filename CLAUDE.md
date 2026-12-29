@@ -15,6 +15,7 @@ Strength log, planner and gym partner. Static files, no build step.
 - `js/learn.js`: the Learn tab. The front page keeps its choice in `S.cover` until the day changes, you ask for something else or a card stops applying, and each place goes through everything else before repeating; comparisons draw two figures with one camera (`pair()`), using the slip poses (`*_x`) in `js/figure.js`.
 - `js/moves.js`: warm-up and mobility routines and browser. The 361 moves in `moves/` are converted from the Desk Break animation library by `tools/build_moves.py`; their names and instructions are that library's own English text.
 - `js/voice.js`: speech. Recorded voices are packs of MP3 clips in `voice/`, made by `tools/build_voice.py` with the Kokoro model (Apache 2.0); a missing clip falls back to the phone's voice. Any new spoken phrase (a rep counter cue, a move, an amount) needs the packs rebuilt and `VOICE` bumped in `sw.js`; a test checks every phrase has a clip. Nobody has listened to the clips for mispronunciations.
+- `js/sound.js`: every sound, made from oscillators and noise. `CUES` is the vocabulary and its meanings are in `docs/DESIGN.md` under Sound; `play()` plays one, and `rest()` puts a whole rest on the audio clock so it stays on time when the page is slowed. The one audio context is `context()`, which the voice shares. A new cue needs a meaning, not only a sound.
 - `js/coach.js`: the experimental rep counter. `Judge` turns joint positions into reps and cues and is tested without a camera. `WATCH` lists the lifts it knows; keep it in step with `COACHED` in `js/app.js`.
 - `sw.js`: offline cache. Bump `VERSION` whenever a shell file changes, and keep `FILES` in step with the files above.
 - `tests/run.js`: browser tests. Run `node tests/run.js` before every release; it includes the one-screen fit check.
@@ -38,6 +39,8 @@ Strength log, planner and gym partner. Static files, no build step.
 - Say main and supporting muscles, not works hardest: nothing is measured.
 - The rep counter is experimental and stays out of the main buttons. It only says what one camera can judge. It cannot see a rounded back, so never claim it. No video is saved or sent.
 - Saved data lives under `heft:state`. Old saves must keep loading.
+- A knee report that has been closed makes the next session lighter (`return` in `decide()`). Dumbbells go up only after two sessions at the top of the range (`again`).
+- Anything that removes training asks first, and a workout stays open until `save()` says it was stored.
 - No em dashes in code, UI or docs, except `NONE` in `js/log.js`, which marks something that was not recorded.
 - Follow the writing guide in `docs/DESIGN.md` under Words. Full sentences, textbook author in Learn, thoughtful coach in the gym. Never compress into fragments. The camera cue phrases in `js/coach.js` are recorded, so changing one means rebuilding `voice/`.
 - Demonstrations are drawn by `figure.js`. Do not add photos or clips without a clear licence.

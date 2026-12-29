@@ -207,6 +207,8 @@ const SUITES = {
     await tap('log', undefined, '#run');
     check('logging a set starts the rest', (await page.locator('#run .field.blue').count()) === 1);
     check('reps left is empty until it is entered', (await saved()).act.ex[0].sets.me[0].e === null);
+    /* longer than the half second in which a tap on the same spot counts as a double tap */
+    await page.waitForTimeout(550);
     await tap('e', '1', '#run');
     check('and is saved on the set just logged', (await saved()).act.ex[0].sets.me[0].e === 1);
     await tap('skip', undefined, '#run');
@@ -1213,6 +1215,455 @@ const SUITES = {
     await ctx.close();
   },
 
+  /* the sounds: what each one tells you, that none is too loud or lost on a phone, and when they play */
+  async sound(browser, check) {
+    const { ctx, page, tap, tab, saved, text } = await open(browser, check, [360, 640]);
+    const m = await page.evaluate(async () => {
+      const S = await import('/js/sound.js'),
+        rate = 22050,
+        out = {};
+      const render = async (put, secs = 2.5) => {
+        const c = new OfflineAudioContext(2, rate * secs, rate);
+        put(c, S.desk(c));
+        return (await c.startRendering()).getChannelData(0);
+      };
+      const facts = (x) => {
+        let peak = 0,
+          last = 0;
+        for (const v of x) peak = Math.max(peak, Math.abs(v));
+        for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > peak / 50) last = i;
+        return { peak, long: last / rate, end: Math.abs(x[x.length - 1]) };
+      };
+      /* how strong one pitch is, between two times */
+      const at = (x, f, from, to) => {
+        let a = 0,
+          b = 0;
+        for (let i = Math.floor(from * rate); i < to * rate; i++) {
+          a += x[i] * Math.cos((2 * Math.PI * f * i) / rate);
+          b += x[i] * Math.sin((2 * Math.PI * f * i) / rate);
+        }
+        return Math.hypot(a, b);
+      };
+      for (const k in S.CUES)
+        out[k] = facts(
+          await render((c, d) =>
+            S.CUES[k](c, d, 0.02, k === 'workout' ? { sets: [{ at: 1, h: 0.5, x: 0 }] } : undefined),
+          ),
+        );
+      /* the note after the plate, for three, two, one and no sets left */
+      const ladder = [];
+      for (const left of [3, 2, 1, 0]) {
+        const x = await render((c, d) => S.CUES.set(c, d, 0.02, { left }));
+        const notes = [5, 6, 7, 8].map((n) => at(x, S.pitch(n), 0.2, 0.5));
+        ladder.push(notes.indexOf(Math.max(...notes)) + 5);
+      }
+      const ring = [];
+      for (const kg of [5, 40, 160]) ring.push(facts(await render((c, d) => S.CUES.weight(c, d, 0.02, kg))).long);
+      const tune = S.tuneOf(
+        [
+          { id: 'a', sets: { me: [{ w: 100 }, { w: 100 }], p: [{ w: 5 }] } },
+          { id: 'b', sets: { me: [{ w: 0 }] } },
+        ],
+        'me',
+        (i) => ({ a: 'legs', b: 'pull' })[i],
+      );
+      const long = Array.from({ length: 48 }, (_, i) => ({ at: 1, h: 0.5, x: Math.floor(i / 3) }));
+      const whole = facts(await render((c, d) => S.CUES.workout(c, d, 0.02, { sets: long, best: true }), 10));
+      const bed = facts(await render((c, d) => S.bed(c, d, 0.1, 9), 10));
+      return { out, ladder, ring, tune, whole, bed };
+    });
+    for (const [k, f] of Object.entries(m.out)) {
+      check(
+        `${k} can be heard, does not distort and ends (${JSON.stringify(f)})`,
+        f.peak > 0.01 && f.peak < 1 && f.end < 0.003,
+      );
+    }
+    const loud = (k) => m.out[k].peak;
+    check(
+      'touch sounds are quieter than cues',
+      ['tab', 'open', 'shut', 'weight', 'reps', 'end'].every((k) => loud(k) < loud('set') / 2),
+    );
+    check('the end of a rest is the loudest cue in a set', loud('go') >= loud('beat') * 2 && loud('go') > loud('soon'));
+    check(`the notes walk down to home (${m.ladder})`, m.ladder.join() === '8,7,6,5');
+    check(`heavier rings longer (${m.ring})`, m.ring[0] < m.ring[1] && m.ring[1] < m.ring[2]);
+    check(
+      'a workout becomes one note for each of your sets',
+      m.tune.length === 3 && m.tune[0].at < m.tune[2].at && m.tune[0].h > m.tune[2].h,
+    );
+    check(`even a long workout plays in under eight seconds (${m.whole.long})`, m.whole.long < 8);
+    check('the bed under a rest stays far below the cues', m.bed.peak < loud('set') / 3);
+
+    /* in the app */
+    const heard = () => page.evaluate(async () => (await import('/js/sound.js')).heard.splice(0));
+    const names = (h) => h.map((x) => x[0]);
+    await heard();
+    await tap('start', undefined, '#view');
+    check('starting is heard', names(await heard()).includes('start'));
+    /* let the first exercise be one that can be logged straight away */
+    if (await page.locator('#run [data-a=choose], #run [data-a=own]').count())
+      await page.locator('#run [data-a=own]').first().click();
+    const n = (await saved()).act.ex[0].n;
+    await tap('w', '1');
+    await tap('r', '1');
+    check('weight is metal and reps are wood', names(await heard()).join() === 'weight,reps');
+    await tap('log');
+    let h = await heard();
+    check('a set says how many are left', h[0][0] === 'set' && h[0][1].left === n - 1 && h[0][1].kg > 0);
+    await tap('e', '3');
+    h = await heard();
+    check('reps left are heard as a number', h[0][0] === 'spare' && h[0][1] === 3);
+    await page.evaluate(() => {
+      const s = JSON.parse(localStorage['heft:state']);
+      s.act.rest.me = Date.now() + 1500;
+      localStorage['heft:state'] = JSON.stringify(s);
+    });
+    await page.reload();
+    await page.waitForSelector('#run .field');
+    check('the question about reps left survives a reload', (await page.locator('#run [data-a=e]').count()) === 5);
+    await page.waitForSelector('#rst', { state: 'detached' });
+    check('the end of a rest is played even if it could not be prepared', names(await heard()).includes('go'));
+    await tap('end');
+    h = await heard();
+    check(
+      'finishing plays your workout back',
+      h.some((x) => x[0] === 'workout' && x[1].sets.length === 1),
+    );
+    await page.locator('#run [data-a=replay]').click();
+    check('and it can be heard again', names(await heard()).includes('workout'));
+    await tap('done');
+    /* the setting */
+    await tab('more');
+    await tap('sheet', 'sounds');
+    await tap('hear', '0');
+    check('the list plays examples', names(await heard()).filter((x) => x === 'set').length === 3);
+    await tap('close', undefined, '#sheet');
+    await tap('sound', 'cues');
+    await heard();
+    await tab('today');
+    check('cues only leaves out the touch sounds', !(await heard()).length && (await saved()).sound === 'cues');
+    await tab('more');
+    await tap('sound', '');
+    await heard();
+    await tab('today');
+    await tap('start', undefined, '#view');
+    check('off is silent, and stays off', !(await heard()).length && (await saved()).sound === false);
+    await page.reload();
+    await page.waitForSelector('#run .field');
+    check('after reopening too', (await saved()).sound === false && !names(await heard()).length);
+    await ctx.close();
+  },
+
+  /* faults found by an adversarial review of 0.14.5, and the training rules that changed with them */
+  async faults(browser, check) {
+    /* two actions or sheets with one name: the later one silently wins */
+    const src = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+    for (const start of ['const ACT = {', 'SH = {']) {
+      const from = src.indexOf(start),
+        keys = [...src.slice(from, src.indexOf('\n};', from)).matchAll(/^ {2}(\w+):/gm)].map((x) => x[1]);
+      check(`no name is used twice in ${start}`, keys.length > 20 && new Set(keys).size === keys.length);
+    }
+    const { ctx, page, tap, tab, saved, text } = await open(browser, check, [400, 860]);
+    const put = async (code, when) => {
+      if (when) await page.clock.setFixedTime(when);
+      await page.evaluate((code) => {
+        const s = JSON.parse(localStorage['heft:state']);
+        Object.assign(s, {
+          sample: false,
+          log: [],
+          cardio: [],
+          tests: [],
+          reports: [],
+          act: null,
+          pick: null,
+          dates: {},
+          week: undefined,
+          lightUntil: 0,
+        });
+        delete s.plan.X;
+        new Function('s', code)(s);
+        localStorage['heft:state'] = JSON.stringify(s);
+      }, code);
+      await page.reload();
+      await page.waitForSelector('#view .scr');
+    };
+    const day = (d, h = 9) => new Date(2027, 0, d, h),
+      week = 's.days = 3; s.week = { A: 1, B: 3, C: 5 };',
+      sets = (w, r, n = 3) => JSON.stringify(Array.from({ length: n }, () => ({ w, r, e: 2 }))),
+      log = (d, plan, e, sets, more = '') =>
+        `s.log.push({ id: 'l' + s.log.length, t: ${+day(d)}, end: ${+day(d, 10)}, plan: '${plan}', name: '${plan === 'X' ? 'Hotel' : 'Day'}', who: ['me'], ex: [{ id: '${e}', n: 3, sets: { me: ${sets} } }]${more} });`;
+    const target = async (e) => {
+      await page.evaluate((e) => {
+        const s = JSON.parse(localStorage['heft:state']);
+        s.plan.B.ex = [[e, 3]];
+        s.pick = 'B';
+        localStorage['heft:state'] = JSON.stringify(s);
+      }, e);
+      await page.reload();
+      await page.waitForSelector('#view .rowl .n');
+      return (await text('#view .rowl .n')).replace(/\s+/g, ' ');
+    };
+
+    /* deleting asks first */
+    await put(log(4, 'A', 'rdl', sets(50, 8)), day(5));
+    await tab('plan');
+    await tap('pv', 'm');
+    await tap('calDay', '2027-01-04');
+    await page.locator('#view .picked [data-a=open]').click();
+    await tap('delAsk');
+    check(
+      'deleting a workout asks first',
+      (await saved()).log.length === 1 && (await text('#sheet')).includes('Delete this workout?'),
+    );
+    await tap('del');
+    check('and then deletes it', (await saved()).log.length === 0);
+
+    /* a one-off stays a one-off after it leaves the plan */
+    await put(week + log(4, 'X', 'rdl', sets(50, 8)), day(5));
+    await page.reload();
+    await tap('pick', 'A');
+    check(
+      'history does not change when a one-off is removed',
+      (await page.evaluate(() => JSON.parse(localStorage['heft:state']).log[0].plan)) === 'X',
+    );
+
+    /* a full phone */
+    await put('', day(5));
+    await tap('start', undefined, '#view');
+    await tap('log');
+    await page.evaluate(() => {
+      window.keep = Storage.prototype.setItem;
+      Storage.prototype.setItem = () => {
+        throw new Error('full');
+      };
+    });
+    await tap('end');
+    await tap('done');
+    check(
+      'a workout that cannot be stored stays open, with a copy to keep',
+      (await text('#sheet')).includes('could not save') &&
+        (await page.locator('#sheet textarea').inputValue()).includes('"act":{'),
+    );
+    await page.evaluate(() => (Storage.prototype.setItem = window.keep));
+    await tap('close', undefined, '#sheet');
+    await tap('done');
+    check('and is saved once there is room', (await saved()).log.length === 1 && !(await saved()).act);
+
+    /* a second tap on the same spot */
+    await put('', day(5));
+    await tap('start', undefined, '#view');
+    const box = await page.locator('#run [data-a=log]').boundingBox();
+    for (const at of [0.2, 0.5, 0.8]) {
+      const x = box.x + box.width * at,
+        y = box.y + box.height / 2;
+      if (!(await page.locator('#run [data-a=log]').count())) await tap('skip');
+      const before = (await saved()).act.ex[0].sets.me?.length || 0;
+      await page.mouse.click(x, y);
+      await page.mouse.click(x, y);
+      const me = (await saved()).act.ex[0].sets.me;
+      check(
+        `a double tap on Log set logs one set and answers nothing (${at})`,
+        me.length === before + 1 && me.at(-1).e === null,
+      );
+    }
+
+    /* the partner who left */
+    await put(
+      `s.people = [{ id: 'me', name: 'You' }, { id: 'sam', name: 'Sam' }]; s.act = { id: 'q', t: ${+day(5, 8)}, plan: 'A', name: 'Day', who: ['me'], open: false, i: 0, p: 'me', w: 50, r: 8, rest: {}, ex: [{ id: 'rdl', n: 3, sets: { me: ${sets(50, 8, 1)}, sam: ${sets(40, 8, 1)} } }] };`,
+      day(5),
+    );
+    await tab('more');
+    await tap('rmAsk', 'sam');
+    await tap('rmPerson', 'sam');
+    await page.reload();
+    const after = await saved();
+    check(
+      'a partner’s unsaved sets survive their removal',
+      after.act.ex[0].sets.sam.length === 1 && after.gone.some((p) => p.name === 'Sam'),
+    );
+
+    /* adding a set is not the same as marking an extra workout */
+    await put('', day(5));
+    await tap('start', undefined, '#view');
+    const had = (await saved()).act.ex[0].n;
+    await tap('sheet', 'more', '#run');
+    await tap('extra', undefined, '#sheet');
+    check('Add another set adds a set', (await saved()).act.ex[0].n === had + 1 && !(await saved()).act.extra);
+
+    /* an extra does not use up a later day, and a missed session is called one */
+    await put(week + log(4, 'C', 'rdl', sets(50, 8), ', extra: true'), day(4, 12));
+    await tab('plan');
+    await tap('pv', 'm');
+    await tap('calDay', '2027-01-08');
+    check('an extra leaves the later session planned', !(await text('#view .picked')).includes('Already done'));
+    await put(week, day(6));
+    await tap('pick', 'A');
+    check(
+      'a missed session is not called a replacement',
+      (await text('#view .field .row b')).startsWith('Still to do from Monday'),
+    );
+
+    /* an old workout */
+    const old = `s.act = { id: 'q', t: ${+day(5, 8)}, at: ${+day(5, 8) + 6e5}, plan: 'A', name: 'Day', who: ['me'], open: true, i: 0, p: 'me', w: 50, r: 8, rest: {}, ex: [{ id: 'rdl', n: 3, sets: { me: ${sets(50, 8, 1)} } }] };`;
+    await put(old, day(8));
+    await tap('resume');
+    check('an unfinished workout from another day asks', (await text('#sheet')).includes('from January 5'));
+    await tap('endOld');
+    await tap('done');
+    const kept = (await saved()).log[0];
+    check('and is saved under its own date and length', new Date(kept.t).getDate() === 5 && kept.end - kept.t === 6e5);
+
+    /* the backup, when copying is refused */
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } }),
+    );
+    await tab('more');
+    await tap('backup');
+    await page.waitForSelector('#sheet textarea');
+    check(
+      'a backup that cannot be copied is shown',
+      JSON.parse(await page.locator('#sheet textarea').inputValue()).log.length === 1,
+    );
+
+    /* suggestions */
+    const lb = (x) => x / 2.2046226;
+    await put(log(1, 'B', 'goblet', sets(lb(12.5), 12)) + log(3, 'B', 'goblet', sets(lb(12.5), 12)), day(5));
+    check('the next weight up is one step up', (await target('goblet')).startsWith('15 '));
+    await put(log(3, 'B', 'goblet', sets(lb(20), 12)), day(5));
+    check('dumbbells wait for a second session at the top', (await target('goblet')).startsWith('20 × 12'));
+    await put(log(1, 'B', 'goblet', sets(lb(20), 12)) + log(3, 'B', 'goblet', sets(lb(20), 12)), day(5));
+    check('and then go up', (await target('goblet')).startsWith('25 × 8'));
+    await put(log(3, 'B', 'rdl', sets(lb(100), 10)), day(5));
+    check('a barbell goes up after one', (await target('rdl')).startsWith('105 × 8'));
+    const hurt = (end) => `s.reports = [{ id: 'k', p: 'me', e: 'leg_press', t: ${+day(3, 9)}, end: ${end} }];`;
+    await put(log(3, 'C', 'leg_press', sets(lb(200), 12)) + hurt(+day(4)), day(5));
+    check('the first session after a knee report is lighter', (await target('leg_press')).startsWith('170 × 10'));
+    await put(
+      log(2, 'C', 'leg_press', sets(lb(200), 12)) + log(3, 'C', 'leg_press', sets(lb(200), 5, 1)) + hurt(+day(4)),
+      day(5),
+    );
+    check('even when the session before was cut short', (await target('leg_press')).startsWith('170 × 10'));
+    await put(
+      log(3, 'C', 'leg_press', sets(lb(200), 12)) + log(4, 'C', 'leg_press', sets(lb(170), 10)) + hurt(+day(3, 20)),
+      day(5),
+    );
+    check('and then it builds up again from there', (await target('leg_press')).startsWith('170 × 11'));
+
+    /* a report closed in the middle of a workout: that workout was the lighter one */
+    await put(
+      log(3, 'C', 'leg_press', sets(lb(200), 12)) +
+        `s.reports = [{ id: 'k', p: 'me', e: 'leg_press', t: ${+day(3)} }]; s.plan.B.ex = [['leg_press', 1]]; s.pick = 'B';`,
+      day(5),
+    );
+    await tap('start', undefined, '#view');
+    await page.clock.setFixedTime(day(5, 10));
+    await page.locator('#run [data-a=report]').first().click();
+    await tap('settle', undefined, '#sheet');
+    await tap('log');
+    check(
+      'closing the report makes this one lighter',
+      Math.round((await saved()).act.ex[0].sets.me[0].w * 2.2046226) === 170,
+    );
+    await tap('end');
+    await tap('done');
+    check('but not the one after it', (await target('leg_press')).startsWith('170 '));
+
+    /* moving on twice */
+    await put(`s.plan.B.ex = [['db_bench', 1], ['db_press', 2]]; s.pick = 'B';`, day(5));
+    await tap('start', undefined, '#view');
+    await tap('log');
+    await page.waitForTimeout(600);
+    const nx = await page.locator('#run [data-a=next]').boundingBox();
+    for (let i = 0; i < 2; i++) await page.mouse.click(nx.x + nx.width / 2, nx.y + nx.height / 2);
+    const moved = (await saved()).act;
+    check('a double tap on Next lift logs nothing', moved.i === 1 && !moved.ex[1].sets.me?.length);
+
+    /* going back into an old workout from its finish screen, and carrying on */
+    await page.clock.setFixedTime(day(8));
+    await page.evaluate(
+      (code) => {
+        const s = JSON.parse(localStorage['heft:state']);
+        new Function('s', code)(s);
+        localStorage['heft:state'] = JSON.stringify(s);
+      },
+      old.replace('open: true', `open: true, fin: ${+day(5, 9)}`),
+    );
+    await page.reload();
+    await tap('unfin');
+    check('going back into an old workout asks too', (await text('#sheet')).includes('from January 5'));
+    await tap('carryOn');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    check('carrying on is remembered', (await page.locator('#run [data-a=log]').count()) === 1);
+
+    /* a new one-off is not already done */
+    await put(
+      log(4, 'X', 'rdl', sets(50, 8)) +
+        `s.plan.X = { name: 'Park', who: 'x', at: ${+day(5)}, ex: [['pushup', 1]] }; s.dates = { '2027-01-09': 'X' };`,
+      day(6),
+    );
+    await tab('plan');
+    await tap('pv', 'm');
+    await tap('calDay', '2027-01-09');
+    check('a new one-off is not marked done by an older one', !(await text('#view .picked')).includes('lready done'));
+
+    /* leaving an empty workout on a full phone */
+    await put('', day(5));
+    await tap('start', undefined, '#view');
+    await tap('end');
+    await page.evaluate(() => {
+      window.keep = Storage.prototype.setItem;
+      Storage.prototype.setItem = () => {
+        throw new Error('full');
+      };
+    });
+    await tap('done');
+    check(
+      'an empty workout can always be left',
+      (await page.locator('#run .field:visible').count()) === 0 && !(await page.locator('#sheet textarea').count()),
+    );
+    await page.evaluate(() => (Storage.prototype.setItem = window.keep));
+
+    /* Barbell day */
+    const five = `[['hex_squat',3],['squat',3],['bench',3],['bb_row',3],['pullup',3]]`;
+    await put(`delete s.rev; s.plan.A.ex = ${five};`);
+    await tap('pick', 'A');
+    let A = (await saved()).plan.A.ex.map((x) => x[0]);
+    check(
+      'Barbell day keeps one heavy squat',
+      A.includes('hex_squat') && !A.includes('squat') && A.includes('deadbug'),
+    );
+    await put(`s.plan.A.ex = ${five};`);
+    await tap('pick', 'A');
+    check(
+      'unless you put the second one back',
+      (await saved()).plan.A.ex.some((x) => x[0] === 'squat'),
+    );
+    await put(`delete s.rev; s.plan.A.ex = ${five.replace("'squat',3", "'squat',5")};`);
+    await tap('pick', 'A');
+    check('or changed its number of sets', (await saved()).plan.A.ex[1].join() === 'squat,5');
+    await put(`delete s.rev; s.plan.A.ex = [['squat',3],['bench',3]];`);
+    await tap('pick', 'A');
+    check('and a session you changed is left alone', (await saved()).plan.A.ex.length === 2);
+
+    /* a band */
+    const band = await page.evaluate(async () => {
+      const { PLAN, fitTo, L } = await import('/js/lifts.js'),
+        { POSES } = await import('/js/figure.js');
+      return {
+        fits: Object.values(PLAN()).every((p) =>
+          fitTo(
+            'band',
+            p.ex.map(([e]) => e),
+          ).lifts.some((x) => ['band_row', 'band_pulldown'].includes(x.id)),
+        ),
+        drawn: Object.keys(L)
+          .filter((i) => i.startsWith('band_'))
+          .every((i) => !POSES || POSES[i]),
+      };
+    });
+    check('with a band, every session keeps a pull', band.fits && band.drawn);
+    await ctx.close();
+  },
+
   /* alternatives that count, missed sessions, and training with other equipment. 4 January 2027 is a Monday. */
   async stand(browser, check) {
     const { ctx, page, tap, tab, saved, text } = await open(browser, check, [360, 640]);
@@ -1271,9 +1722,9 @@ const SUITES = {
     await fits('Today with an alternative');
     await finish();
     check('finishing says it counts', (await text('#run')).includes(`This counts as ${names.B}.`));
-    await tap('extra');
+    await tap('asExtra');
     check('or can be an extra', (await text('#run')).includes(`${names.B} is still to do`));
-    await tap('extra');
+    await tap('asExtra');
     await tap('done');
     check(
       'and the day is settled',
@@ -1287,7 +1738,7 @@ const SUITES = {
     /* an extra leaves the day as it was */
     await at(6, log('A', 4) + X + "s.pick = 'X';");
     await finish();
-    await tap('extra');
+    await tap('asExtra');
     await tap('done');
     check('an extra leaves today’s session to do', (await h1()) === names.B && (await saved()).log.at(-1).extra);
     /* a session from later in the week trades places */

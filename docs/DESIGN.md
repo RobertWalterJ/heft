@@ -41,6 +41,19 @@ The figure is an anatomical illustration brought into three dimensions: the plat
 - Say what differs, not that someone is wrong. Some differences are slips, and some are just another way to do it.
 - Something learned on the sofa can follow you to the gym as one short cue.
 
+## Sound
+
+Sound in Heft carries information, in the same way the plates and the two colours do. It should let you follow a workout with the phone on the floor.
+
+- **Three materials.** Metal is weight, and heavier is deeper and rings longer. Wood is counting, and more is higher. Breath is rest.
+- **One home note, D.** Each logged set plays a note above home, one step for each set still to do. The last set lands on it. Nothing else should sound finished.
+- **Loudness follows importance.** The end of a rest is the loudest cue. Touch sounds are barely there, and can be turned off separately.
+- **The bed under a rest is a clock.** It swells slowly and grows brighter as the time runs out, so the end can be heard coming.
+- **A finished workout is a tune.** Each of your sets is one note: legs low, pulling high, and heavier sets land harder.
+- **Calm, never an alarm.** A knee report or a choice gets two level notes.
+- **Never the only sign.** Everything heard is also shown, and the end of a rest also vibrates.
+- **Made for a phone.** Small speakers play almost nothing below about 300 Hz, so depth comes from overtones and ring. Nothing is recorded: every sound is made in `js/sound.js`.
+
 ## Words
 
 Two voices, one writer.

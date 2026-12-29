@@ -2,6 +2,7 @@
    Judge turns joint positions into reps and short cues. It takes plain points, so it can be tested without a camera. */
 import { Figure } from './figure.js';
 import { speak, hush, clip } from './voice.js';
+import { play } from './sound.js';
 const deg = 180 / Math.PI,
   ang = (a, b, c) => {
     const u = [a.x - b.x, a.y - b.y, a.z - b.z],
@@ -433,6 +434,7 @@ export async function open(root, { id, name, voice, note, onUse, onClose }) {
     if (r) {
       if (r.rep) q('cn').textContent = r.rep;
       flash = t;
+      if (r.rep || r.cue) play(r.rep ? 'rep' : 'care', { n: r.rep, fault: !!r.cue });
       tell(r.cue ? r.cue[0] : 'Counted');
       say(
         [r.rep && clip.number(r.rep), r.cue && clip.cue(r.cue[0])].filter(Boolean),

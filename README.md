@@ -13,8 +13,9 @@ A strength training notebook, planner and gym partner, built around training for
 - **Today:** the next session, the weights to use and one Start button.
 - **In the gym:** one lift per screen, with the lift shown moving beside the plates to load, last time's result, quick logging and a rest timer. Partners take turns on one phone.
 - **Swaps:** each lift lists others grouped as the same movement, a similar purpose or a different emphasis, with what changes.
-- **Plan:** two or three sessions a week that you can edit, plus a lighter week when you need one. A calendar, by month or week, shows the exercises on each day, and lets you move a session once or every week. A session you missed stays on offer for the rest of that week, and a different workout can count for the day. The button beside Start fits today's session to the equipment you have, down to body weight only. Each day shows whether it covers what a leg, chest, back, core or whole-body day needs.
+- **Plan:** two or three sessions a week that you can edit, plus a lighter week when you need one. A calendar, by month or week, shows the exercises on each day, and lets you move a session once or every week. A session you missed stays on offer for the rest of that week, and a different workout can count for the day. The button beside Start fits today's session to the equipment you have, down to a resistance band or body weight only. Each day shows whether it covers what a leg, chest, back, core or whole-body day needs.
 - **Learn:** a front page that changes each day, with side-by-side comparisons of common slips, short questions and answers, eight finished workouts, 42 movements, a front-and-back muscle atlas and longer reads. One cue from any card can be saved to show up at the gym.
+- **Sound:** a set of sounds you can follow a workout by. Heavier is deeper, the notes walk down to the last set, and a finished workout plays back as a short tune.
 - **Warm-ups and mobility:** eight guided routines and 361 animated moves for warming up, stretching, balance and yoga, spoken in a natural recorded voice.
 - **Rep counter (experimental):** counts reps through the camera on twelve lifts. Tracking runs on the phone and no video is stored or sent. It is not a safety check.
 - **Progress:** estimated maximums with the sets behind them, sets logged each week, optional body weight, erg tests and history.
@@ -37,6 +38,7 @@ Your log is stored only in the browser on your device. Settings has a backup you
 | `js/learn.js` | The Learn tab |
 | `js/moves.js` | Warm-up and mobility routines |
 | `js/coach.js` | The experimental rep counter |
+| `js/sound.js` | Every sound, made in the browser with no recordings |
 | `js/voice.js` | Speech: recorded voices, with the phone's voice as a fallback |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and install details |
 | `moves/` | The 361 recorded moves (data) |

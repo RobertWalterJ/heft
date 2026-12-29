@@ -17,6 +17,7 @@ export const occurrences = (log, p, e) =>
     .map((s) => ({
       id: s.id,
       t: s.t,
+      end: s.end || s.t,
       light: !!s.light,
       xs: s.ex
         .map((x, i) => ({ ...x, after: !!x.from || !!s.ex[i - 1]?.closed }))
@@ -38,8 +39,8 @@ export const unclear = (o) => {
 };
 const low = (o) => Math.min(...o.sets.map((s) => s.r));
 
-/* what to suggest. tools holds the weight steps, which depend on the units and the equipment. */
-export function decide({ log, p, e, lift, now, light, report, tools }) {
+/* what to suggest. report is an open knee report, and closed is when the latest one was closed. tools holds the weight steps, which depend on the units and the equipment. */
+export function decide({ log, p, e, lift, now, light, report, closed, tools }) {
   const [lo, hi] = lift.r,
     u = lift.u === 's' ? 5 : 1,
     h = occurrences(log, p, e),
@@ -48,6 +49,14 @@ export function decide({ log, p, e, lift, now, light, report, tools }) {
   if (!base) return { code: 'new', first: 1, w: tools.start(), r: lo };
   const d = { base, latest: base === h[0], w: base.sets[0].w, r: lo },
     why = unclear(base);
+  /* The first session after a knee report is lighter than anything lifted in the one before. back marks the sets of that
+     first session when the report was closed in the middle of it. */
+  const returned = h[0].t >= closed || (h[0].end >= closed && h[0].xs.some((x) => x.back?.includes(p)));
+  if (closed && !returned) {
+    const from = Math.min(...h[0].sets.map((s) => s.w)),
+      w = tools.ease(from);
+    return { ...d, base: h[0], latest: true, code: 'return', w, cut: from ? 1 - w / from : 0, closed };
+  }
   if (why) return { ...d, code: why, manual: true, w: 0, light };
   /* cut is the share taken off, which is 0 when the weight is already as light as it goes */
   const lower = (f) => ({ ...f, w: tools.down(f.w), cut: f.w ? 1 - tools.down(f.w) / f.w : 0 });
@@ -63,6 +72,11 @@ export function decide({ log, p, e, lift, now, light, report, tools }) {
     return { ...f, code: 'miss' };
   }
   if (f.zeros) return { ...f, code: 'hold', r: Math.min(hi, f.min) };
+  /* one step on dumbbells is a large change, so the top of the range has to be reached twice */
+  if (f.min >= hi && f.w && lift.q === 'db') {
+    const b = h.filter((o) => !o.light)[1];
+    if (!b || unclear(b) || !same(b.sets[0].w, f.w) || low(b) < hi) return { ...f, code: 'again', r: hi };
+  }
   if (f.min >= hi) return f.w ? { ...f, code: 'up', w: tools.up(f.w) } : { ...f, code: 'top', r: hi };
   return { ...f, code: 'add', r: Math.min(hi, f.min + u) };
 }
@@ -146,6 +160,16 @@ export function explain(d, lift, load) {
         line: `It has been more than three weeks, so ${d.cut ? 'this is a little lighter to ease you back in' : 'begin with ' + each + at}.`,
         why: `You last logged this exercise on ${longDate(d.base.t)}. After more than three weeks, Heft suggests ${d.cut ? less : 'returning to the lower end of the range'}.`,
       };
+    case 'return':
+      return {
+        line: `Your knee report is closed, so ${d.cut ? 'begin lighter' : 'begin gently'}. Try for ${each}${at}.`,
+        why: `You closed the report on ${longDate(d.closed)}. For the first session back, Heft suggests ${d.cut ? (d.cut > 0.2 ? 'the next weight down' : 'about 15% less weight') + ' and ' : ''}the lower end of the range. After that it builds up again from what you do. This is a cautious habit, not a medical rule.`,
+      };
+    case 'again':
+      return {
+        line: `Repeat ${each}${at}. Once more like this and the weight goes up.`,
+        why: `${did} That is the top of Heft’s range. The next dumbbells are a big step up, so Heft waits until you have done this in two sessions.${basis}${back}`,
+      };
     case 'up':
       return {
         line: `Try for ${each}${at}. That is a little heavier than last time.`,
@@ -155,7 +179,7 @@ export function explain(d, lift, load) {
       return {
         line: secs
           ? `Repeat ${each}. This is the top of Heft’s range.`
-          : `Repeat ${each}. To make it harder, move more slowly or pause halfway.`,
+          : `Repeat ${each}. To make it harder, ${lift.kit === 'Resistance band' ? 'use a stronger band or move more slowly' : 'move more slowly or pause halfway'}.`,
         why: `${did} That is the top of Heft’s range for this exercise.${basis}${back}`,
       };
     case 'hold':

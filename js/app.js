@@ -24,6 +24,7 @@ import {
 } from './lifts.js';
 import { effort, rating, decide, explain, occurrences, setLine, setTable, longDate, say, NONE } from './log.js';
 import { VOICES, chosen, speak, warm } from './voice.js';
+import * as sound from './sound.js';
 const $ = (i) => document.getElementById(i),
   esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const DAY = 864e5,
@@ -141,7 +142,13 @@ function target(p, e) {
       now: Date.now(),
       light: light(),
       report: openReport(p, e),
-      tools: { down, up: (w) => snap(w, e) + toK(stepOf(e)), start: () => snap(L[e].st / LB, e) },
+      closed: Math.max(0, ...S.reports.filter((x) => x.p === p && x.e === e && x.end).map((x) => x.end)),
+      tools: {
+        down,
+        ease: (w) => (w > least + 0.05 ? Math.max(least, Math.min(w - toK(stepOf(e)), snap(w * 0.85, e))) : w),
+        up: (w) => toK((Math.floor(toU(w) / stepOf(e) + 0.01) + 1) * stepOf(e)),
+        start: () => snap(L[e].st / LB, e),
+      },
     });
   return { ...d, ...explain(d, L[e], loadOf(e)) };
 }
@@ -170,7 +177,7 @@ const h12 = new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().h
 const startsAt = (t) => (timeOn(t) ? ' at ' + clockAt(timeOn(t)) : '');
 const nextKey = () => (keys().includes(S.pick) ? S.pick : nextUp().k);
 /* the equipment there is today. It goes back to the full gym the next day, or once the workout is saved. */
-const KIT_SHORT = { gym: 'Full gym', mach: 'No barbell', db: 'Dumbbells', bw: 'No equipment' };
+const KIT_SHORT = { gym: 'Full gym', mach: 'No barbell', db: 'Dumbbells', band: 'Band', bw: 'No equipment' };
 const kitNow = () => (S.kit?.d === iso(Date.now()) ? S.kit.k : 'gym');
 const exFor = (k, sel, kit = 'gym') => {
   const sets = Object.fromEntries(S.plan[k].ex);
@@ -324,6 +331,7 @@ function tidy(j) {
         ...some(x, 'own'),
         ...some(x, 'ack'),
         ...some(x, 'skip'),
+        ...some(x, 'back'),
         ...(x.cues
           ? {
               cues: list(x.cues)
@@ -360,7 +368,8 @@ function tidy(j) {
       id: id(x?.id),
       t: when(x?.t),
       end: num(x?.end) >= when(x?.t) ? when(x.end) : when(x?.t) /* no end recorded: no length */,
-      plan: plan[x?.plan] ? x.plan : 'A',
+      /* a one-off stays a one-off in the log after it has left the plan */
+      plan: plan[x?.plan] || x?.plan === 'X' ? x.plan : 'A',
       name: txt(x?.name, 40),
       who: who(x?.who),
       ...(rating(x?.rpe) ? { rpe: x.rpe } : {}),
@@ -404,7 +413,7 @@ function tidy(j) {
           ...s.act,
           id: id(s.act.id),
           t: when(s.act.t),
-          plan: plan[s.act.plan] ? s.act.plan : 'A',
+          plan: plan[s.act.plan] || s.act.plan === 'X' ? s.act.plan : 'A',
           name: txt(s.act.name, 40),
           who: w,
           ex,
@@ -418,7 +427,7 @@ function tidy(j) {
           ),
           w: Math.max(0, num(s.act.w)),
           r: whole(s.act.r, 1, 999, 1),
-          last: null,
+          last: ex[s.act.last?.i]?.sets[s.act.last.p]?.length ? { i: s.act.last.i, p: s.act.last.p } : null,
           rpe: rating(s.act.rpe) ?? undefined,
           fin: num(s.act.fin),
           open: !!s.act.open,
@@ -452,6 +461,11 @@ function tidy(j) {
   );
   s.sample = !!s.sample;
   if (s.voice !== false && !VOICES[s.voice]) delete s.voice;
+  if (s.sound !== false && !sound.SOUNDS[s.sound]) delete s.sound;
+  /* once: Barbell day began with two heavy squats in a row. If it is still just as Heft wrote it, use the new one. */
+  if (!(num(s.rev) >= 1) && plan.A.ex.join() === 'hex_squat,3,squat,3,bench,3,bb_row,3,pullup,3')
+    plan.A.ex = PLAN().A.ex;
+  s.rev = 1;
   delete s.undo;
   /* a knee report stays open until the person says otherwise. Older versions kept only the latest date for each lift. */
   s.reports = Array.isArray(j.reports)
@@ -613,12 +627,16 @@ function today() {
     mins = sessMin(xs, S.sel.length),
     due = nextUp(),
     trainedToday = cal.trained(S, Date.now()),
+    means = cal.standsFor(S, k, Date.now()),
+    late = cal.missed(S, Date.now()).find((x) => x.k === k),
     /* one line on where this session comes from in the plan */
     from =
       due.k !== k
-        ? due.why === 'today'
+        ? means.counts || means.trade
           ? 'In place of ' + esc(S.plan[due.k].name)
-          : 'Your choice'
+          : late
+            ? 'Still to do from ' + weekday(late.t)
+            : 'Your choice'
         : due.why === 'today'
           ? startsAt(due.t)
             ? 'Today' + startsAt(due.t)
@@ -1003,8 +1021,8 @@ const hasPrev = () => {
   }
 };
 function more() {
-  const sg = (a, o, on) =>
-    `<div class="segt" style="width:min(58%,240px)">${o.map(([v, t]) => `<button data-a="${a}" data-v="${v}" aria-pressed="${on === v}">${t}</button>`).join('')}</div>`;
+  const sg = (a, o, on, wide = 0) =>
+    `<div class="segt" style="width:${wide ? `min(76%,${wide}px)` : 'min(58%,240px)'}">${o.map(([v, t]) => `<button data-a="${a}" data-v="${v}" aria-pressed="${on === v}">${t}</button>`).join('')}</div>`;
   return `<div class="scr"><div class="field"><div class="w"><h1 class="h1s">Settings</h1></div></div><div class="pad fill">
   <div class="rowl" style="min-height:64px"><b>Units</b>${sg(
     'unit',
@@ -1015,12 +1033,8 @@ function more() {
     S.unit,
   )}</div>
   <button class="rowl" style="min-height:52px" data-a="sheet" data-v="hex"><b>Hex bar weight</b><span class="n">${f1(Math.round(toU(S.hex) * 2) / 2)} ${S.unit}</span></button>
-  <div style="padding-block:10px;border-bottom:1px solid var(--line)"><b>Voice</b><div class="segt" style="margin-top:8px">${[
-    ...Object.entries(VOICES),
-    ['', 'Off'],
-  ]
-    .map(([v, t]) => `<button data-a="voice" data-v="${v}" aria-pressed="${chosen(S.voice) === v}">${t}</button>`)
-    .join('')}</div></div>
+  <div class="rowl" style="min-height:52px"><b>Voice</b>${sg('voice', [...Object.entries(VOICES), ['', 'Off']], chosen(S.voice), 270)}</div>
+  <div class="rowl" style="min-height:52px"><button class="link" data-a="sheet" data-v="sounds" aria-label="What the sounds mean">Sound</button>${sg('sound', [...Object.entries(sound.SOUNDS), ['', 'Off']], sound.sounding(S.sound), 240)}</div>
   <div style="padding-block:12px;border-bottom:1px solid var(--line)"><b>Training partners</b><div class="row wrap" style="margin-top:8px">${S.people
     .filter((p) => p.id !== 'me')
     .map(
@@ -1064,6 +1078,12 @@ function prep() {
   a.w = d ? d.w : g.w;
   a.r = d ? (L[x.id].u ? d.r : Math.min(g.r, d.r)) : g.r;
 }
+/* a workout left unfinished on an earlier day, with nothing logged for six hours */
+const stale = () => {
+  const a = A();
+  return !!a && !a.fin && iso(a.t) !== iso(Date.now()) && Date.now() - Math.max(a.at || a.t, a.on || 0) > 6 * 36e5;
+};
+let asked;
 function gymDraw() {
   const a = A(),
     el = $('run');
@@ -1121,6 +1141,10 @@ function gymDraw() {
     .filter(Boolean)
     .map((t) => `<span class="clamp">${t}</span>`)
     .join('');
+  /* once for each time it appears */
+  const asks = stop && [a.id, a.i, p, stop].join();
+  if (asks && asks !== asked) sound.play('care', undefined, 0.7);
+  asked = asks;
   if (stop) {
     el.innerHTML = pause(stop, g, p);
     return;
@@ -1204,22 +1228,31 @@ function summary(s) {
       .join('\n')
   );
 }
+/* the exercises in this workout with a higher estimated maximum than any before it */
+const records = (a) =>
+  a.ex.filter((x) => {
+    const h = hist('me', x.id, 1).filter((q) => q.id !== a.id);
+    return (
+      x.sets.me?.length &&
+      !L[x.id].u &&
+      L[x.id].st &&
+      h.length &&
+      best(x.sets.me) > Math.max(...h.map((q) => best(q.sets))) + 0.05
+    );
+  });
 function finish() {
   const a = A(),
     me = a.ex.filter((x) => cnt(x, 'me')),
     sets = me.reduce((n, x) => n + cnt(x, 'me'), 0),
-    pr = me.filter((x) => {
-      const h = hist('me', x.id, 1);
-      return !L[x.id].u && L[x.id].st && h.length && best(x.sets.me) > Math.max(...h.map((q) => best(q.sets))) + 0.05;
-    }),
+    pr = records(a),
     any = a.ex.some((x) => Object.values(x.sets).some((q) => q.length)),
     means = any ? cal.standsFor(S, a.plan, a.t) : {},
     other = means.counts || means.trade,
     stands = !other
       ? ''
-      : `<div class="over" style="margin:0"><p>${a.extra ? `This is an extra workout. ${esc(S.plan[other].name)} is still to do.` : means.counts ? `This counts as ${esc(S.plan[other].name)}.` : `${esc(S.plan[other].name)} moves to ${weekday(cal.elsewhere(S, a.plan, a.t, a.t))}, and this takes its place today.`}</p><button class="btn" data-a="extra">${a.extra ? 'Let it count' : 'Make it an extra instead'}</button></div>`;
+      : `<div class="over" style="margin:0"><p>${a.extra ? `This is an extra workout. ${esc(S.plan[other].name)} is still to do.` : means.counts ? `This counts as ${esc(S.plan[other].name)}.` : `${esc(S.plan[other].name)} moves to ${weekday(cal.elsewhere(S, a.plan, a.t, a.t))}, and this takes its place today.`}</p><button class="btn" data-a="asExtra">${a.extra ? 'Let it count' : 'Make it an extra instead'}</button></div>`;
   return `<div class="field" style="flex:none;padding-block:10px 18px"><div class="w" style="display:block"><button class="link" data-a="unfin">Back</button><h1 class="h1s" style="margin:2px 0 12px">${sets ? 'Good work' : 'You have not logged anything yet'}</h1><div class="two"><div><div class="big" style="font-size:52px">${Math.max(1, Math.round((a.fin - a.t) / 6e4))}</div><b>Minutes</b></div><div><div class="big" style="font-size:52px">${sets}</div><b>Your sets</b></div></div>${pr.length ? `<p style="margin-top:12px;font-size:18px"><b>Highest estimated maximum so far:</b> ${pr.map((x) => L[x.id].n).join(', ')}</p>` : ''}</div></div>
-  <div class="ctl" style="flex:1;min-height:0;align-content:start;overflow:auto">${stands}${me.length ? `<pre class="selectable" style="margin:0;font:inherit;white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:12px;max-height:26dvh;overflow:auto">${esc(summary(a))}</pre>` : ''}</div>
+  <div class="ctl" style="flex:1;min-height:0;align-content:start;overflow:auto">${stands}${me.length ? `<pre class="selectable" style="margin:0;font:inherit;white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:12px;max-height:26dvh;overflow:auto">${esc(summary(a))}</pre>${sound.sounding(S.sound) ? '<button class="btn" data-a="replay">Hear this workout ♪</button>' : ''}` : ''}</div>
   <div class="ctl" style="padding-top:0"><div class="row">${me.length ? '<button class="btn" style="min-height:62px" data-a="copyS">Copy for Strava</button>' : ''}<button class="btn p grow" style="min-height:62px;font-size:21px" data-a="done">${any ? 'Save workout' : 'Leave without saving'}</button></div></div>`;
 }
 /* ---------- sheets */
@@ -1329,6 +1362,8 @@ const SH = {
     `<h2>${v === 'w' ? 'Weight, ' + S.unit : L[cur().id].u ? 'Seconds' : 'Reps'}</h2><input id="fNum" inputmode="decimal" autocomplete="off" aria-label="Number" value="${v === 'w' ? wt(A().w) : A().r}"><button class="btn p" data-a="setNum" data-v="${v}">Set</button>${X_}`,
   note: () =>
     `<h2>Note on ${L[cur().id].n}</h2><label>What would you like to remember next time?<textarea id="fNote" maxlength="200">${esc(noteFor(cur()))}</textarea></label><button class="btn p" data-a="setNote">Save</button>${X_}`,
+  sounds: () =>
+    `<h2>What the sounds mean</h2><p class="s">You can follow a workout by ear. Tap each one to hear it.</p>${HEAR.map(([n, t], i) => `<button class="rowl" data-a="hear" data-v="${i}"><span class="grow"><b>${n}</b><br><span class="s mute">${t}</span></span><b aria-hidden="true">♪</b></button>`).join('')}<p class="s mute">Heft uses your phone’s media volume. Full adds quiet touch sounds and a soft bed during rests. Everything you hear is also shown on the screen.</p>${X_}`,
   kit: () => {
     const k = nextKey(),
       ids = S.plan[k].ex.map(([e]) => e);
@@ -1346,6 +1381,18 @@ const SH = {
     let run = 0;
     while (weeks.has(run)) run++;
     return `<h2>Lighter week</h2><p>For the next seven days, Heft will take one set away from each exercise, ask for the fewest reps in its range, and suggest lighter weights: about 10% less, or one step down where the steps are bigger than that. ${light() ? 'It is on until ' + ds(S.lightUntil) + '.' : run >= 6 ? `You have trained for ${run} weeks without a break, so this may be a good time.` : `You have trained ${run} ${run === 1 ? 'week' : 'weeks'} in a row. There is no fixed schedule for a lighter week. Take one when you have felt tired for a while, or when the rest of your life is demanding enough.`}</p><button class="btn p" data-a="light">${light() ? 'End lighter week' : 'Start a lighter week'}</button>${X_}`;
+  },
+  del: (v) => {
+    const [k, id] = v.split(':'),
+      x = S[k].find((q) => q.id === id);
+    return `<h2>Delete this ${k === 'log' ? 'workout' : 'entry'}?</h2><p>${k === 'log' ? `${esc(x.name)}, ${longDate(x.t)}, with ${x.ex.reduce((n, e) => n + Object.values(e.sets).flat().length, 0)} sets` : `The one from ${longDate(x.t)}`} will leave your log for good.</p><button class="btn" data-a="sheet" data-v="open" data-w="${esc(v)}">Keep it</button><button class="btn p" data-a="del" data-v="${esc(v)}">Delete</button>`;
+  },
+  /* the log as text, for when the phone will not copy it or cannot store it */
+  text: (why) =>
+    `<h2>${why === 'full' ? 'Your phone could not save this workout' : 'Copy your backup by hand'}</h2><p>${why === 'full' ? 'Its storage may be full. Nothing is lost while Heft stays open. Keep a copy of the text below, free some space, then save the workout again.' : 'Your browser would not allow copying. Press and hold the text, choose Select all, then Copy, and paste it somewhere safe.'}</p><textarea class="in" rows="6" readonly aria-label="Your whole log">${esc(JSON.stringify(S))}</textarea>${X_}`,
+  stale: () => {
+    const a = A();
+    return `<h2>This workout is from ${longDate(a.t)}</h2><p>${esc(a.name)} was never finished. Save it under its own date, and today’s sets will not be mixed with it.</p><button class="btn p" data-a="endOld">Finish the old workout</button><button class="btn" data-a="carryOn">Carry on with it</button>${X_}`;
   },
   rm: (v) =>
     `<h2>Remove ${esc(person(v))}?</h2><p>The sets you have already logged for them will stay in your history.</p><button class="btn p" data-a="rmPerson" data-v="${v}">Remove</button>${X_}`,
@@ -1430,7 +1477,7 @@ const SH = {
     const [k, id] = v.split(':'),
       x = S[k].find((q) => q.id === id);
     if (!x) return X_;
-    const del = `<button class="link" data-a="del" data-v="${esc(v)}">Delete</button>`;
+    const del = `<button class="link" data-a="delAsk" data-v="${esc(v)}">Delete</button>`;
     if (k === 'log')
       return `<h2>${esc(x.name)}, ${ds(x.t)}</h2>${isSample(x, S.sample) ? '<p><b>This is sample training.</b></p>' : ''}${x.light ? '<p>This was a lighter week.</p>' : ''}${x.ex
         .map(
@@ -1445,7 +1492,9 @@ const SH = {
               )
               .join('')}${e.note ? `<p class="s mute">${esc(e.note)}</p>` : ''}</div>`,
         )
-        .join('')}<button class="btn" data-a="copyL" data-v="${x.id}">Copy for Strava</button>${del}${X_}`;
+        .join(
+          '',
+        )}${sound.sounding(S.sound) ? `<button class="btn" data-a="replay" data-v="${x.id}">Hear this workout</button>` : ''}<button class="btn" data-a="copyL" data-v="${x.id}">Copy for Strava</button>${del}${X_}`;
     if (k === 'tests')
       return `<h2>${x.kind} test, ${ds(x.t)}</h2><p>${x.m} m in ${split(x.sec)}. ${split((x.sec / x.m) * 500)} per 500 m, ${Math.round(watts(x))} watts.</p>${del}${X_}`;
     return `<h2>${esc(x.type)}, ${ds(x.t)}</h2><p>${[x.min + ' minutes', x.km && x.km + ' km', x.split && esc(x.split) + ' per 500 m', x.hr && x.hr + ' bpm average', rating(x.rpe) ? 'effort ' + x.rpe + ' of 10' : 'effort not recorded'].filter(Boolean).join(', ')}</p>${del}${X_}`;
@@ -1500,7 +1549,10 @@ function show(n, v) {
   sheet = { n, v };
   $('sh').innerHTML = SH[n](v);
   const d = $('sheet');
-  if (!d.open) d.showModal();
+  if (!d.open) {
+    d.showModal();
+    sound.play('open');
+  }
   settle();
   d.scrollTop = 0;
   fig?.stop();
@@ -1593,7 +1645,10 @@ async function demo(v) {
 }
 function shut() {
   sheet = null;
-  if ($('sheet').open) $('sheet').close();
+  if ($('sheet').open) {
+    $('sheet').close();
+    sound.play('shut');
+  }
 }
 $('sheet').addEventListener('close', () => {
   settle();
@@ -1625,11 +1680,12 @@ const toast = (m) => {
   clearTimeout(tt);
   tt = setTimeout(() => (t.hidden = true), Math.max(2600, m.length * 55));
 };
-const copy = async (t) => {
+const copy = async (t, otherwise) => {
   try {
     await navigator.clipboard.writeText(t);
     toast('Copied');
   } catch (e) {
+    if (otherwise) return otherwise();
     toast('Your browser would not allow copying. You can select the text and copy it yourself.');
   }
 };
@@ -1673,31 +1729,16 @@ function draw() {
   if (tab === 'learn') learn?.mount();
 }
 /* ---------- sound and clock */
-let ac, wl;
+let wl;
 const wake = async () => {
   try {
     wl = await navigator.wakeLock?.request('screen');
   } catch (e) {}
 };
-const beep = () => {
-  try {
-    [0, 0.22].forEach((d) => {
-      const o = ac.createOscillator(),
-        g = ac.createGain();
-      o.frequency.value = 880;
-      g.gain.setValueAtTime(0.25, ac.currentTime + d);
-      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + d + 0.18);
-      o.connect(g).connect(ac.destination);
-      o.start(ac.currentTime + d);
-      o.stop(ac.currentTime + d + 0.2);
-    });
-  } catch (e) {}
-  try {
-    navigator.vibrate?.([200, 100, 200]);
-  } catch (e) {}
-};
 setInterval(() => {
-  const a = A();
+  const a = A(),
+    on = a && a.open && !a.fin;
+  sound.rest(on ? a.rest[a.p] : 0, on ? a.who.indexOf(a.p) : 0);
   if (!a || !a.open || a.fin) return;
   const c = $('clk'),
     r = $('rst'),
@@ -1709,11 +1750,43 @@ setInterval(() => {
     if (end > Date.now()) r.textContent = mmss((end - Date.now()) / 1e3 + 0.9);
     else {
       delete a.rest[a.p];
-      beep();
+      sound.restOver(end, a.who.indexOf(a.p));
+      sound.buzz([200, 100, 200]);
       vt(gym);
     }
   }
 }, 250);
+/* your part of a workout as a tune, with a shimmer at the end if it holds a new best */
+const tune = (a) => ({ sets: sound.tuneOf(a.ex, 'me', (e) => L[e].a), best: records(a).length > 0 });
+/* what the sounds mean, for the list in Settings: a name, what it tells you, and what to play */
+const HEAR = [
+  [
+    'Three sets, one by one',
+    'Each note is a step closer to home. The last set lands on it.',
+    [2, 1, 0].map((left, i) => ['set', { kg: 40, left }, i * 0.9]),
+  ],
+  [
+    'Light, then heavy',
+    'Metal is weight. Heavier is deeper and rings longer.',
+    [5, 40, 160].map((kg, i) => ['weight', kg, i * 0.55]),
+  ],
+  [
+    'Reps you had left',
+    'One knock for each. None is a flat stop.',
+    [
+      ['spare', 1],
+      ['spare', 4, 0.6],
+      ['spare', 0, 1.5],
+    ],
+  ],
+  [
+    'Rest is nearly over',
+    'Two soft notes with ten seconds left, then three knocks.',
+    [['soon'], ...[1, 2, 3].map((i) => ['beat', undefined, 0.6 + i * 0.6])],
+  ],
+  ['Time to lift', 'In a group, the top note tells you whose turn it is.', [['go', 0]]],
+  ['Please read the screen', 'A choice or a knee report is waiting for you.', [['care']]],
+];
 const num = (i) => parseFloat(String($(i)?.value).replace(',', '.'));
 /* ---------- actions */
 const nextP = () => {
@@ -1750,13 +1823,14 @@ const withPartners = () => {
 const ACT = {
   tab: (v) => {
     tab = v;
+    sound.play('tab', ['today', 'plan', 'learn', 'progress', 'more'].indexOf(v));
     calOver = false;
     calAt = 0;
     calDay = '';
     vt(draw);
   },
-  sheet: (v) => show(v),
-  close: shut,
+  sheet: (v, b) => show(v, b?.dataset.w),
+  close: () => shut(),
   how: (v) => show('how', v),
   open: (v) => show('open', v),
   edit: (v) => show('edit', v),
@@ -1801,9 +1875,6 @@ const ACT = {
           ? 'Nothing in this session can be done with that equipment. Choose another session.'
           : 'This session is empty. Add an exercise to it first.',
       );
-    try {
-      ac = ac || new AudioContext();
-    } catch (e) {}
     wake();
     S.act = {
       id: uid(),
@@ -1820,12 +1891,23 @@ const ACT = {
       ...(kit !== 'gym' ? { kit } : S.plan[k].kit ? { kit: S.plan[k].kit } : {}),
     };
     prep();
+    sound.play('start');
     vt(draw);
   },
   resume: () => {
-    try {
-      ac = ac || new AudioContext();
-    } catch (e) {}
+    if (stale()) return show('stale');
+    ACT.carryOn();
+  },
+  endOld: () => {
+    const a = A();
+    shut();
+    a.fin = a.at || a.t;
+    a.open = true;
+    vt(draw);
+  },
+  carryOn: () => {
+    A().on = Date.now(); /* the question has been answered */
+    shut();
     wake();
     A().open = true;
     vt(draw);
@@ -1851,13 +1933,17 @@ const ACT = {
   w: (v) => {
     const a = A(),
       e = cur().id;
+    const was = a.w;
     a.w = Math.max(0, toK(Math.round((toU(a.w) + v * stepOf(e)) * 2) / 2));
+    sound.play(a.w === was ? 'end' : 'weight', a.w);
     gym();
     save();
   },
   r: (v) => {
     const a = A();
+    const was = a.r;
     a.r = Math.max(1, a.r + v * (L[cur().id].u ? 5 : 1));
+    sound.play(a.r === was ? 'end' : 'reps', L[cur().id].u ? a.r / 5 : a.r);
     gym();
     save();
   },
@@ -1885,6 +1971,7 @@ const ACT = {
     const a = A(),
       s = a.last && a.ex[a.last.i]?.sets[a.last.p]?.at(-1);
     if (s) s.e = s.e === +v ? null : +v;
+    if (s && s.e !== null) sound.play('spare', s.e);
     gym();
     save();
   },
@@ -1893,9 +1980,16 @@ const ACT = {
       x = cur();
     (x.sets[a.p] = x.sets[a.p] || []).push({ w: a.w, r: a.r, e: null });
     a.last = { i: a.i, p: a.p };
+    a.at = Date.now();
+    if (target(a.p, x.id).code === 'return' && !x.back?.includes(a.p)) (x.back ||= []).push(a.p);
     const all = full(x);
     a.rest[a.p] = Date.now() + L[x.id].rest * 1e3;
+    const kg = x.sets[a.p].at(-1).w,
+      mine = a.p,
+      left = x.n - cnt(x, mine);
     if (!all) nextP();
+    sound.play('set', { kg, left, ...(a.p !== mine && !all ? { next: a.who.indexOf(a.p) } : {}) });
+    sound.buzz(25);
     vt(gym);
     save();
   },
@@ -1906,6 +2000,7 @@ const ACT = {
     a.r = s.r;
     a.last = null;
     delete a.rest[a.p];
+    sound.play('undo');
     gym();
     save();
   },
@@ -1934,16 +2029,22 @@ const ACT = {
       j = i < 0 ? a.ex.findIndex((x) => !full(x)) : i;
     if (j < 0) a.fin = Date.now();
     else goEx(j);
+    sound.play(j < 0 ? 'workout' : 'next', tune(a));
     vt(gym);
     save();
   },
   end: () => {
     A().fin = Date.now();
+    if (A().ex.some((x) => cnt(x, 'me'))) sound.play('workout', tune(A()));
     vt(gym);
     save();
   },
   unfin: () => {
     A().fin = 0;
+    if (stale()) {
+      ACT.hide();
+      return show('stale');
+    }
     vt(gym);
     save();
   },
@@ -1984,6 +2085,21 @@ const ACT = {
       bye();
       toast('The rep counter could not open');
     }
+  },
+  sound: (v) => {
+    S.sound = v || false;
+    sound.setSound(v);
+    draw();
+    sound.play('set', { kg: 60 });
+  },
+  /* play one of the sounds, from the list that explains them, or a workout from the log */
+  hear: (v) => {
+    const x = HEAR[v];
+    x[2].forEach(([name, details, after]) => sound.play(name, details, after, true));
+  },
+  replay: (v) => {
+    const x = v ? S.log.find((q) => q.id === v) : A();
+    if (x) sound.play('workout', { sets: tune(x).sets });
   },
   voice: (v) => {
     S.voice = v || false;
@@ -2030,7 +2146,7 @@ const ACT = {
     shut();
     if (A()) prep();
     draw();
-    toast('The report has moved into your history.');
+    toast('The report has moved into your history. Your first session back will be lighter.');
   },
   skipEx: () => {
     const x = cur();
@@ -2111,7 +2227,7 @@ const ACT = {
   copyS: () => copy(summary(A())),
   copyL: (v) => copy(summary(S.log.find((s) => s.id === v))),
   /* on the finish screen: whether an alternative stands in for the planned session or is on top of it */
-  extra: () => {
+  asExtra: () => {
     A().extra = !A().extra;
     vt(gym);
   },
@@ -2128,7 +2244,8 @@ const ACT = {
     vt(draw);
   },
   done: () => {
-    const a = A(),
+    const before = JSON.stringify(S),
+      a = A(),
       means = cal.standsFor(S, a.plan, a.t),
       ex = a.ex.filter((x) => x.knee || x.note !== undefined || Object.values(x.sets).some((q) => q.length));
     if (ex.some((x) => Object.values(x.sets).some((q) => q.length))) {
@@ -2150,6 +2267,12 @@ const ACT = {
     S.act = null;
     S.pick = null;
     S.sel = ['me'];
+    /* the workout stays open until the phone has really stored it */
+    sound.stopTune();
+    if (!save() && S.log.length > JSON.parse(before).log.length) {
+      S = JSON.parse(before);
+      return show('text', 'full');
+    }
     try {
       wl?.release();
     } catch (e) {}
@@ -2311,7 +2434,8 @@ const ACT = {
   },
   rmPerson: (v) => {
     if (A()?.who.includes(v)) return toast('Finish your current workout before you remove someone');
-    if (S.log.some((s) => s.ex.some((x) => x.sets[v]?.length))) S.gone.push(S.people.find((p) => p.id === v));
+    if ([...S.log, ...(A() ? [A()] : [])].some((s) => s.ex.some((x) => x.sets[v]?.length)))
+      S.gone.push(S.people.find((p) => p.id === v));
     S.people = S.people.filter((p) => p.id !== v);
     S.sel = S.sel.filter((p) => p !== v);
     S.who = 'me';
@@ -2367,6 +2491,7 @@ const ACT = {
     draw();
     toast('Saved');
   },
+  delAsk: (v) => show('del', v),
   del: (v) => {
     const [k, id] = v.split(':');
     S[k] = S[k].filter((x) => x.id !== id);
@@ -2374,7 +2499,7 @@ const ACT = {
     draw();
     toast('Deleted');
   },
-  backup: () => copy(JSON.stringify(S)),
+  backup: () => copy(JSON.stringify(S), () => show('text')),
   /* a backup is read and checked first. Nothing changes until it has been compared and confirmed. */
   restore: () => {
     try {
@@ -2455,9 +2580,21 @@ const ACT = {
         next: {
           ...blank(),
           ...Object.fromEntries(
-            ['plan', 'days', 'week', 'dates', 'hours', 'times', 'pv', 'unit', 'hex', 'voice', 'people'].flatMap((k) =>
-              S[k] === undefined ? [] : [[k, S[k]]],
-            ),
+            [
+              'plan',
+              'days',
+              'week',
+              'dates',
+              'hours',
+              'times',
+              'pv',
+              'unit',
+              'hex',
+              'voice',
+              'sound',
+              'rev',
+              'people',
+            ].flatMap((k) => (S[k] === undefined ? [] : [[k, S[k]]])),
           ),
         },
         title: 'Empty your log?',
@@ -2476,22 +2613,27 @@ const ACT = {
     vt(draw);
   },
 };
+let logged = null; /* where and when a button that moves the workout on was last tapped */
 document.addEventListener('click', (e) => {
   /* a workout that was already on screen when the app opened still needs sound and a lit screen: set them up on the first tap */
   if (S.act?.open && e.target.closest('#run')) {
-    try {
-      ac = ac || new AudioContext();
-      if (ac.state === 'suspended') ac.resume();
-    } catch (e2) {}
     if (!wl || wl.released) wake();
   }
   const b = e.target.closest('[data-a]');
-  if (b && ACT[b.dataset.a]) ACT[b.dataset.a](b.dataset.v);
+  /* The screen changes under your finger when the workout moves on. A second tap on the same spot was meant for the old one. */
+  if (logged && e.detail && e.timeStamp - logged.t < 500 && Math.hypot(e.clientX - logged.x, e.clientY - logged.y) < 40)
+    return;
+  logged = ['start', 'log', 'skip', 'next'].includes(b?.dataset.a)
+    ? { t: e.timeStamp, x: e.clientX, y: e.clientY }
+    : null;
+  if (b && ACT[b.dataset.a]) ACT[b.dataset.a](b.dataset.v, b);
   settle();
 });
 /* the screen lock is dropped when you leave the app: take it again on the way back */
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && S.act?.open) wake();
+  if (document.visibilityState !== 'visible') return;
+  if (stale() && A().open) ACT.hide();
+  if (S.act?.open) wake();
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'liftSel') {
@@ -2519,11 +2661,14 @@ addEventListener('storage', (e) => {
 });
 const boot = () => {
   load();
+  /* an old workout does not take over the screen: Today offers it, and asks what to do with it */
+  if (stale()) A().open = false;
   draw();
 };
 boot();
 /* fetch the recorded voice in the background, so it is there at the gym with no signal */
 setTimeout(() => warm(chosen(S.voice)), 4000);
+sound.setSound(sound.sounding(S.sound));
 let learn;
 import('./learn.js')
   .then((m) => {

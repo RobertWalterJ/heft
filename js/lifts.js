@@ -736,6 +736,65 @@ export const L = {
     ],
     k: 'Kneel on something soft, and leave this one out if kneeling is uncomfortable.',
   },
+  band_row: {
+    m: ['lats', 'upb'],
+    h: ['bi', 'fore'],
+    w: 'The same pull as a seated cable row, with a band you can carry in a bag. It becomes harder as the band stretches.',
+    x: 'Rocking backwards to stretch the band.',
+    n: 'Band row',
+    a: 'pull',
+    q: 'bw',
+    kit: 'Resistance band',
+    r: [12, 20],
+    st: 0,
+    rest: 75,
+    set: 'Check the band for cracks or tears. Sit with your legs out in front of you and loop it securely around the middle of your feet, with your shoes on.',
+    c: [
+      'Reach forward until your arms are straight.',
+      'Pull the band to your lower ribs without leaning back.',
+      'Let your arms straighten slowly.',
+    ],
+    k: '',
+  },
+  band_pulldown: {
+    m: ['lats'],
+    h: ['bi', 'upb', 'fore'],
+    w: 'The band takes the place of a pulldown machine and trains the broad muscles of your back.',
+    x: 'Leaning back and swinging to move the band.',
+    n: 'Band pulldown',
+    a: 'pull',
+    q: 'bw',
+    kit: 'Resistance band',
+    r: [12, 20],
+    st: 0,
+    rest: 75,
+    set: 'Check the band for cracks or tears. Fix it over something solid above you that cannot move, or use a door anchor on a door that opens away from you. Sit or kneel below it, and give it a firm test pull first.',
+    c: [
+      'Begin by drawing your shoulders down, away from your ears.',
+      'Pull your elbows towards your back pockets.',
+      'Let your arms rise slowly until they are straight.',
+    ],
+    k: 'Sit on a chair if kneeling is uncomfortable.',
+  },
+  band_pallof: {
+    m: ['obl', 'abs'],
+    h: ['sho', 'glutes'],
+    w: 'The band tries to turn you, and the muscles around your middle prevent it.',
+    x: 'Standing so close to the anchor that the band has nothing to pull against.',
+    n: 'Band Pallof press',
+    a: 'trunk',
+    q: 'bw',
+    kit: 'Resistance band',
+    r: [10, 12],
+    st: 0,
+    rest: 45,
+    set: 'Check the band for cracks or tears. Fix it at chest height to something that cannot move, and stand side-on to it. The reps are for each side.',
+    c: [
+      'Hold the band at your chest, then press it straight out in front of you.',
+      'Pause with your arms straight, and do not let the band turn you.',
+    ],
+    k: '',
+  },
   erg: {
     m: ['quads', 'glutes', 'lats'],
     h: ['hams', 'upb', 'bi', 'low', 'calves'],
@@ -755,6 +814,7 @@ export const L = {
     k: 'Slide forward until your shins are about upright, and no further than is comfortable.',
   },
 };
+const BAND = 'Resistance band';
 export const KIT = {
   erg: 'Rowing machine',
   bar: 'Barbell',
@@ -768,13 +828,15 @@ export const KITS = {
   gym: 'Full gym',
   mach: 'Dumbbells and machines',
   db: 'Dumbbells and a bench',
+  band: 'Resistance band',
   bw: 'No equipment',
 };
 export const kitOf = (l) => l.kit || KIT[l.q];
 export const hasKit = (kit, l) =>
   !KITS[kit] ||
   kit === 'gym' ||
-  (!l.kit && (l.q === 'bw' || (l.q === 'db' && kit !== 'bw') || (l.q === 'mach' && kit === 'mach')));
+  (kit === 'band' && l.kit === BAND) ||
+  (!l.kit && (l.q === 'bw' || (l.q === 'db' && kit !== 'bw' && kit !== 'band') || (l.q === 'mach' && kit === 'mach')));
 /* a lift's name inside a sentence. Names of people and places keep their capitals. */
 export const lower = (n) =>
   n.toLowerCase().replace(/\b(romanian|pallof|nordic)\b/g, (w) => w[0].toUpperCase() + w.slice(1));
@@ -785,10 +847,10 @@ export const PLAN = () => ({
     type: 'whole',
     ex: [
       ['hex_squat', 3],
-      ['squat', 3],
       ['bench', 3],
       ['bb_row', 3],
       ['pullup', 3],
+      ['deadbug', 2],
     ],
   },
   B: {
@@ -846,16 +908,16 @@ export const NEEDS = {
   press: ['Chest press', ['db_bench', 'bench', 'chest_press', 'pushup']],
   overhead: ['Incline or overhead press', ['db_press', 'db_incline']],
   arms: ['Shoulders or triceps', ['lat_raise', 'pushdown']],
-  pulldown: ['Overhead pull', ['pulldown', 'pullup']],
-  row: ['Row', ['cable_row', 'bb_row', 'db_row']],
+  pulldown: ['Overhead pull', ['pulldown', 'pullup', 'band_pulldown']],
+  row: ['Row', ['cable_row', 'bb_row', 'db_row', 'band_row']],
   rear: ['Rear shoulders', ['face_pull']],
   biceps: ['Biceps', ['curl']],
   brace: ['Front of the trunk', ['deadbug', 'plank']],
-  twist: ['Sides of the trunk', ['pallof', 'side_plank', 'carry']],
+  twist: ['Sides of the trunk', ['pallof', 'side_plank', 'carry', 'band_pallof']],
   backline: ['Back of the trunk', ['bird_dog', 'glute_bridge']],
-  pull: ['Pull', ['cable_row', 'bb_row', 'pulldown', 'pullup', 'db_row']],
+  pull: ['Pull', ['cable_row', 'bb_row', 'pulldown', 'pullup', 'db_row', 'band_row', 'band_pulldown']],
   push: ['Press', ['db_bench', 'db_press', 'bench', 'chest_press', 'db_incline', 'pushup']],
-  trunk: ['Trunk', ['pallof', 'side_plank', 'deadbug', 'carry', 'plank', 'bird_dog']],
+  trunk: ['Trunk', ['pallof', 'side_plank', 'deadbug', 'carry', 'plank', 'bird_dog', 'band_pallof']],
 };
 
 /* the kinds of day, each with the needs it should meet, in the order to train them */
@@ -915,6 +977,7 @@ const NEED = {
   Kettlebell: 'a kettlebell',
   'Pull-up bar': 'a pull-up bar',
   'Something to hold your feet': 'something to hold your feet',
+  'Resistance band': 'a resistance band',
 };
 /* what a swap changes, in a few words */
 export const changes = (from, to) => {
@@ -953,7 +1016,7 @@ export const fitTo = (kit, ids) => {
     out = [],
     lifts = [],
     /* weights before body weight, where there are weights to use */
-    easy = (i) => kit !== 'bw' && L[i].q === 'bw' && L[i].a !== 'trunk';
+    easy = (i) => kit !== 'bw' && L[i].q === 'bw' && !L[i].kit && L[i].a !== 'trunk';
   for (const id of ids) {
     if (hasKit(kit, L[id])) {
       lifts.push({ id });
@@ -969,7 +1032,7 @@ export const fitTo = (kit, ids) => {
       lifts.push({ id: to, sub: id });
     } else out.push(id);
   }
-  if (kit === 'bw' && out.length)
+  if ((kit === 'bw' || kit === 'band') && out.length)
     for (const id of FILL)
       if (lifts.length < ENOUGH && !used.has(id)) {
         used.add(id);

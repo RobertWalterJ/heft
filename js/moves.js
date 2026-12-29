@@ -2,6 +2,7 @@
    played on the same mannequin. tools/build_moves.py makes moves/moves.json and the .bin files. */
 import { Figure } from './figure.js';
 import { speak, hush, clip, chosen } from './voice.js';
+import { play } from './sound.js';
 const CAT = {
   'hips-legs': 'Hips and legs',
   'back-spine': 'Back and spine',
@@ -216,6 +217,8 @@ export function create(X) {
       `<div class="row"><button class="btn" data-a="mprev" aria-label="Previous move">Back</button><button class="btn grow" data-a="mpause">${R.paused ? 'Resume' : 'Pause'}</button><button class="btn p grow" data-a="mnext">${nx ? 'Next' : 'Finish'}</button></div>`,
     );
     show(m);
+    R.beat = 0;
+    play('move');
     say([clip.move(m.id), ...(m.a ? [clip.amount(m.a)] : [])], m.n + '. ' + m.a);
   };
   const done = () => {
@@ -223,6 +226,7 @@ export function create(X) {
     const min = Math.max(1, Math.round((Date.now() - R.t) / 6e4));
     X.S.cardio.push({ id: Date.now().toString(36), t: Date.now(), type: R.r.k, min, rpe: null });
     X.save();
+    play('done');
     page(
       'run',
       esc(R.r.n),
@@ -326,7 +330,14 @@ export function create(X) {
         R.left -= dt;
         if (R.half && !R.said && R.left < R.len / 2) {
           R.said = 1;
+          play('switch');
           say(['switch'], 'Switch sides');
+        }
+        /* the last three seconds, counted */
+        const left = Math.ceil(R.left);
+        if (left > 0 && left <= 3 && R.beat !== left) {
+          R.beat = left;
+          play('beat');
         }
         if (R.left <= 0) return A.mnext();
         q('mt').textContent = mmss(R.left + 0.9);

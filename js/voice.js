@@ -1,5 +1,6 @@
 /* Speech. The recorded voices are packs of short MP3 clips made with an open text-to-speech model (tools/build_voice.py).
    If the pack or a clip is missing, the phone's own voice says the words instead. */
+import { context, under } from './sound.js';
 const slug = (t) =>
   t
     .toLowerCase()
@@ -18,19 +19,9 @@ export const clip = {
   amount: (t) => 'a:' + slug(t),
 };
 
-let ac,
-  turn = 0,
+let turn = 0,
   playing = [];
 const packs = {};
-const context = () => {
-  try {
-    ac = ac || new AudioContext();
-    if (ac.state === 'suspended') ac.resume();
-  } catch (e) {}
-  return ac;
-};
-/* browsers only let sound start after a tap, so every tap makes sure the sound is ready */
-addEventListener('pointerdown', context, { capture: true, passive: true });
 
 const get = (file) =>
   fetch(new URL('../voice/' + file, import.meta.url)).then((r) => (r.ok ? r : Promise.reject(new Error(file))));
@@ -66,6 +57,7 @@ const phone = (text) => {
   try {
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 1.05;
+    under(Math.min(6, 0.6 + text.length * 0.06));
     speechSynthesis.speak(u);
   } catch (e) {}
 };
@@ -99,6 +91,7 @@ export async function speak(name, clips, text) {
       at += sound.duration + 0.05;
       playing.push(source);
     }
+    under(at - audio.currentTime);
   } catch (e) {
     if (mine === turn) phone(text);
   }
