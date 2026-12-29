@@ -987,6 +987,8 @@ const SUITES = {
       shown = (id) => page.locator(id).isVisible(),
       at = async (n, what) => {
         await wait();
+        /* the browser steps back in its own time, so give it up to three seconds */
+        for (let i = 0; i < 20 && (await depth()) !== n; i++) await wait();
         const d = await depth();
         check(`${what}: ${n} to go back through (${d})`, d === n);
       },
@@ -1198,7 +1200,7 @@ const SUITES = {
       return out;
     });
     check('sessions with no day still come up', out.others === 'B' && out.third === 'C');
-    check('then the next planned day', out.then.k === 'A' && out.then.i === 4 && out.today === 'A');
+    check('then the next planned day', out.then.k === 'A' && out.then.why === 'later' && out.today === 'A');
     check('a third session is offered when you add a day', out.gained.join() === 'C,C');
     check(`a hidden session gives up its day (${out.hidden})`, out.hidden.join() === 'A---B--,C');
     check(`two sessions trade for one week (${out.traded})`, out.traded === 'B-A----');
@@ -1208,6 +1210,181 @@ const SUITES = {
     check('a rest day is for that date only', out.rest.join() === '--B-C--,A-B-C--');
     check(`any order of changes keeps the week sound (${out.odd})`, out.odd === 0);
     check('a change of clocks moves nothing', out.clocks);
+    await ctx.close();
+  },
+
+  /* alternatives that count, missed sessions, and training with other equipment. 4 January 2027 is a Monday. */
+  async stand(browser, check) {
+    const { ctx, page, tap, tab, saved, text } = await open(browser, check, [360, 640]);
+    const fits = async (what) => {
+      const f = await page.evaluate(() => [
+        document.querySelector('#view').scrollHeight - document.querySelector('#view').clientHeight,
+        document.documentElement.scrollWidth - innerWidth,
+      ]);
+      check(
+        `${what} fits (${f})`,
+        f.every((x) => x <= 1),
+      );
+    };
+    /* start from a plan of Monday, Wednesday and Friday, on a given January day */
+    const at = async (d, more = '') => {
+      await page.clock.setFixedTime(new Date(2027, 0, d, 9));
+      await page.evaluate((more) => {
+        const s = JSON.parse(localStorage['heft:state']);
+        Object.assign(s, {
+          sample: false,
+          log: [],
+          cardio: [],
+          tests: [],
+          reports: [],
+          act: null,
+          pick: null,
+          kit: undefined,
+          week: { A: 1, B: 3, C: 5 },
+          dates: {},
+          days: 3,
+        });
+        delete s.plan.X;
+        new Function('s', more)(s);
+        localStorage['heft:state'] = JSON.stringify(s);
+      }, more);
+      await page.reload();
+      await page.waitForSelector('#view .scr');
+    };
+    const log = (k, d, more = '') =>
+      `s.log.push({ id: '${k}${d}', t: +new Date(2027, 0, ${d}, 8), end: +new Date(2027, 0, ${d}, 9), plan: '${k}', name: s.plan.${k}.name, who: ['me'], ex: [{ id: 'rdl', n: 1, of: 1, sets: { me: [{ w: 50, r: 8, e: 2 }] } }]${more} });`;
+    const X = `s.plan.X = { name: 'Hotel room', who: 'x', ex: [['pushup', 1]] };`;
+    const finish = async () => {
+      await tap('start', undefined, '#view');
+      await tap('log');
+      await tap('end');
+    };
+    const h1 = () => text('#view h1'),
+      head = async () => (await text('#view .field .row b')).trim();
+    const names = { A: 'Barbell day', B: 'Hinge and pull', C: 'Steady legs' };
+
+    /* a one-off stands in for the day */
+    await at(6, log('A', 4) + X);
+    check('the programme comes first', (await h1()) === names.B && (await head()).startsWith('Planned today'));
+    await tap('pick', 'X');
+    check('an alternative says what it replaces', (await head()).startsWith('In place of ' + names.B));
+    await fits('Today with an alternative');
+    await finish();
+    check('finishing says it counts', (await text('#run')).includes(`This counts as ${names.B}.`));
+    await tap('extra');
+    check('or can be an extra', (await text('#run')).includes(`${names.B} is still to do`));
+    await tap('extra');
+    await tap('done');
+    check(
+      'and the day is settled',
+      (await saved()).log.at(-1).counts === 'B' &&
+        (await h1()) === names.C &&
+        (await head()).startsWith('Done today. Next, Friday'),
+    );
+    await tab('plan');
+    await tap('pv', 'm');
+    check('the calendar says what it counted as', (await text('#view .picked')).includes('Counted as ' + names.B));
+    /* an extra leaves the day as it was */
+    await at(6, log('A', 4) + X + "s.pick = 'X';");
+    await finish();
+    await tap('extra');
+    await tap('done');
+    check('an extra leaves today’s session to do', (await h1()) === names.B && (await saved()).log.at(-1).extra);
+    /* a session from later in the week trades places */
+    await at(6, log('A', 4) + "s.pick = 'C';");
+    await finish();
+    check(
+      'a session from later in the week says it trades',
+      (await text('#run')).includes(`${names.B} moves to Friday`),
+    );
+    await tap('done');
+    check(
+      'and does',
+      (await h1()) === names.B &&
+        (await head()).startsWith('Done today. Next, Friday') &&
+        !(await saved()).log.at(-1).counts,
+    );
+    /* missed */
+    await at(5);
+    check(
+      'a missed session is offered on the next free day',
+      (await h1()) === names.A && (await head()).startsWith('Still to do from Monday'),
+    );
+    await at(6);
+    check('but today’s own session comes first', (await h1()) === names.B);
+    await tab('plan');
+    await tap('pv', 'm');
+    await tap('calDay', '2027-01-04');
+    check('the calendar marks it missed', (await text('#view .picked')).includes('Missed'));
+    await tap('doMissed', undefined, '#view .picked');
+    await finish();
+    await tap('done');
+    check(
+      'doing it late leaves today’s session still to do',
+      (await h1()) === names.B && (await head()).includes('Still to do from today'),
+    );
+    await at(11);
+    check('a new week starts clean', (await h1()) === names.A && (await head()).startsWith('Planned today'));
+    /* changing the usual week does not make earlier days look missed */
+    await at(7, log('A', 4) + 's.week = undefined;');
+    await tab('plan');
+    await tap('pv', 'm');
+    await tap('usualDays');
+    await tap('calDay', '2027-01-06');
+    check('days before the plan began are not missed', !(await text('#view .picked')).includes('Missed'));
+
+    /* equipment */
+    await at(6, log('A', 4));
+    for (const [kit, needs] of [
+      ['mach', []],
+      ['db', []],
+      ['bw', ['lat pulldown']],
+    ]) {
+      await tap('sheet', 'kit', '#view');
+      await tap('setKit', kit);
+      const t = await text('#view');
+      check(
+        `${kit} keeps the session and says what changed`,
+        (await h1()) === names.B &&
+          (needs.length ? t.includes('no good match') : t.includes('Changed to suit your equipment')) &&
+          needs.every((n) => t.includes(n)),
+      );
+      await fits('Today with ' + kit);
+    }
+    await finish();
+    const act = (await saved()).act,
+      kinds = await page.evaluate(
+        async (ids) => {
+          const { L } = await import('/js/lifts.js');
+          return ids.every((i) => L[i].q === 'bw' && !L[i].kit);
+        },
+        act.ex.map((x) => x.id),
+      );
+    check('no equipment means body weight only, and a full session', kinds && act.ex.length >= 4 && act.kit === 'bw');
+    check('it is the programme’s session, not an alternative', !(await text('#run')).includes('This counts as'));
+    await tap('done');
+    const s = await saved();
+    check(
+      'and it counts, with the plan unchanged and the full gym next time',
+      s.log.at(-1).plan === 'B' && !s.kit && s.plan.B.ex[0][0] === 'rdl' && (await h1()) === names.C,
+    );
+    await at(6, `s.kit = { k: 'bw', d: '2027-01-05' };`);
+    check('yesterday’s equipment is forgotten', (await text('#view .kit')).includes('Full gym'));
+    /* every session, with every kit */
+    const bad = await page.evaluate(async () => {
+      const { PLAN, KITS, L, fitTo, hasKit } = await import('/js/lifts.js'),
+        out = [];
+      for (const [k, p] of Object.entries(PLAN()))
+        for (const kit in KITS) {
+          const ids = p.ex.map(([i]) => i),
+            f = fitTo(kit, ids),
+            to = f.lifts.map((x) => x.id);
+          if (new Set(to).size !== to.length || !to.every((i) => hasKit(kit, L[i])) || to.length < 3) out.push(k + kit);
+          if (kit === 'gym' && to.join() !== ids.join()) out.push(k + 'same');
+        }
+      return out.join();
+    });
+    check(`every session fits every kind of equipment (${bad})`, !bad);
     await ctx.close();
   },
 

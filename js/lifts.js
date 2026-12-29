@@ -764,10 +764,17 @@ export const KIT = {
 };
 /* what you have to hand. A lift with its own kind of equipment (a pull-up bar, a kettlebell, an anchor for your feet)
    needs that as well, so it is offered only with a full gym. */
-export const KITS = { gym: 'Full gym', db: 'Dumbbells and a bench', bw: 'No equipment' };
+export const KITS = {
+  gym: 'Full gym',
+  mach: 'Dumbbells and machines',
+  db: 'Dumbbells and a bench',
+  bw: 'No equipment',
+};
 export const kitOf = (l) => l.kit || KIT[l.q];
 export const hasKit = (kit, l) =>
-  !KITS[kit] || kit === 'gym' || (!l.kit && (l.q === 'bw' || (kit === 'db' && l.q === 'db')));
+  !KITS[kit] ||
+  kit === 'gym' ||
+  (!l.kit && (l.q === 'bw' || (l.q === 'db' && kit !== 'bw') || (l.q === 'mach' && kit === 'mach')));
 /* a lift's name inside a sentence. Names of people and places keep their capitals. */
 export const lower = (n) =>
   n.toLowerCase().replace(/\b(romanian|pallof|nordic)\b/g, (w) => w[0].toUpperCase() + w.slice(1));
@@ -933,4 +940,40 @@ export const alternatives = (id) => {
       (a, b) =>
         rank[relation(id, a)] - rank[relation(id, b)] || (L[b].m[0] === L[id].m[0]) - (L[a].m[0] === L[id].m[0]),
     );
+};
+
+/* with no equipment, these fill the places of lifts that have no match, so there is still a full session */
+const FILL = ['bw_squat', 'glute_bridge', 'pushup', 'deadbug', 'side_plank', 'bird_dog'],
+  ENOUGH = 4;
+/* A session fitted to the equipment there is. ids are its lifts. Returns the lifts to do and out, the ones with no
+   honest match. A replacement has sub, the lift it replaces: it does the same job or trains the same main muscle, and is
+   never used twice. A lift with added was put in to make up the session. */
+export const fitTo = (kit, ids) => {
+  const used = new Set(ids.filter((i) => hasKit(kit, L[i]))),
+    out = [],
+    lifts = [],
+    /* weights before body weight, where there are weights to use */
+    easy = (i) => kit !== 'bw' && L[i].q === 'bw' && L[i].a !== 'trunk';
+  for (const id of ids) {
+    if (hasKit(kit, L[id])) {
+      lifts.push({ id });
+      continue;
+    }
+    const a = L[id],
+      trains = (i) => sameNeed(id, i) || a.m.some((m) => L[i].m.includes(m)) || L[i].h.includes(a.m[0]),
+      to = alternatives(id)
+        .filter((i) => hasKit(kit, L[i]) && !used.has(i) && L[i].a === a.a && trains(i))
+        .sort((x, y) => easy(x) - easy(y))[0];
+    if (to) {
+      used.add(to);
+      lifts.push({ id: to, sub: id });
+    } else out.push(id);
+  }
+  if (kit === 'bw' && out.length)
+    for (const id of FILL)
+      if (lifts.length < ENOUGH && !used.has(id)) {
+        used.add(id);
+        lifts.push({ id, added: true });
+      }
+  return { lifts, out };
 };

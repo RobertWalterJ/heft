@@ -19,6 +19,7 @@ import {
   KITS,
   kitOf,
   hasKit,
+  fitTo,
   lower,
 } from './lifts.js';
 import { effort, rating, decide, explain, occurrences, setLine, setTable, longDate, say, NONE } from './log.js';
@@ -34,7 +35,7 @@ let S,
   tab = 'today',
   sheet = null,
   mem = null;
-/* Everything that is saved. Not set until used: week (see schedule.js), voice, undo (the last change to a session,
+/* Everything that is saved. Not set until used: week (see schedule.js), kit (today's equipment), voice, undo (the last change to a session,
    forgotten on closing), cover and seen (what Learn has shown), and the parts of screens last looked at:
    pt (session in Plan), pv (s sessions, m month, w week) and pg (section of Progress). */
 const blank = () => ({
@@ -153,7 +154,8 @@ const lastWeight = () => [...S.weight].sort((a, b) => b.t - a.t)[0]?.kg,
   weightAt = (t) => [...S.weight].sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0]?.kg;
 const watts = (t) => 2.8 / Math.pow(t.sec / t.m, 3);
 const order = () => cal.order(S);
-const lastOf = (k) => Math.max(0, ...S.log.filter((s) => s.plan === k).map((s) => s.t));
+const lastOf = (k) =>
+  Math.max(0, ...S.log.filter((s) => s.plan === k).map((s) => s.t)); /* when it was itself last done */
 const keys = () => cal.keys(S);
 /* ---------- the calendar. The rules are in schedule.js. */
 const weekday = (t, how = 'long') => new Date(t).toLocaleDateString('en-CA', { weekday: how }),
@@ -167,11 +169,20 @@ const h12 = new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().h
   clockAt = (v) => (h12 ? `${+v.slice(0, 2) % 12 || 12}${v.slice(2)} ${v < '12' ? 'am' : 'pm'}` : v);
 const startsAt = (t) => (timeOn(t) ? ' at ' + clockAt(timeOn(t)) : '');
 const nextKey = () => (keys().includes(S.pick) ? S.pick : nextUp().k);
-const exFor = (k, sel) =>
-  S.plan[k].ex.map(([id, n]) => ({
+/* the equipment there is today. It goes back to the full gym the next day, or once the workout is saved. */
+const KIT_SHORT = { gym: 'Full gym', mach: 'No barbell', db: 'Dumbbells', bw: 'No equipment' };
+const kitNow = () => (S.kit?.d === iso(Date.now()) ? S.kit.k : 'gym');
+const exFor = (k, sel, kit = 'gym') => {
+  const sets = Object.fromEntries(S.plan[k].ex);
+  return fitTo(
+    kit,
+    S.plan[k].ex.map(([id]) => id),
+  ).lifts.map(({ id, sub }) => ({
     id: sel.length < 2 && L[id].solo ? L[id].solo : id,
-    n: light() ? Math.max(1, n - 1) : n,
+    n: Math.max(1, (sets[sub || id] || 3) - (light() ? 1 : 0)),
+    ...(sub ? { sub } : {}),
   }));
+};
 /* ---------- sample training, made by running the same logic forward. Every record is marked, so it can be told apart
    from yours and removed without touching anything you logged yourself. */
 const isSample = (x, all) => !!x.sample || (all && /^[swtc]\d{1,2}$/.test(x.id));
@@ -308,6 +319,7 @@ function tidy(j) {
         ...(x.knee ? { knee: true } : {}),
         ...(x.closed ? { closed: true } : {}),
         ...(L[x.from] ? { from: x.from } : {}),
+        ...(L[x.sub] ? { sub: x.sub } : {}),
         ...(x.of ? { of: whole(x.of, 1, 12, 1) } : {}),
         ...some(x, 'own'),
         ...some(x, 'ack'),
@@ -354,6 +366,8 @@ function tidy(j) {
       ...(rating(x?.rpe) ? { rpe: x.rpe } : {}),
       ...mine(x),
       ...(x?.light ? { light: true } : {}),
+      ...('ABC'.includes(x?.counts || '-') ? { counts: x.counts } : {}),
+      ...(x?.extra ? { extra: true } : {}),
       ex: lifts(x?.ex),
     }))
     .filter((x) => x.ex.length);
@@ -419,6 +433,7 @@ function tidy(j) {
   s.pg = ['s', 'b', 'e', 'h'].includes(s.pg) ? s.pg : 's';
   s.lift = L[s.lift] ? s.lift : 'rdl';
   s.lightUntil = num(s.lightUntil);
+  if (!KITS[s.kit?.k]) delete s.kit;
   const days = Object.entries(s.week || {}).filter(
     ([k, v]) => 'ABC'.includes(k) && Number.isInteger(v) && v >= 0 && v < 7,
   );
@@ -577,14 +592,42 @@ const chip = (a, v, on, t) =>
   `<button class="chip" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}">${esc(t)}</button>`;
 const sessMin = (xs, n) =>
   Math.round(xs.reduce((a, x) => a + x.n * (L[x.id].rest + 45) * (n > 1 ? 1.15 : 1), 0) / 60 + 6);
+/* what fitting a session to the equipment changed */
+const both = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' or the ' + a.at(-1) : a[0]);
+const fitted = (xs, left) => {
+  if (!left.length)
+    return xs.some((x) => x.sub) ? 'Changed to suit your equipment.' : 'Your equipment covers this session.';
+  return `There is no good match for the ${both(left.map((e) => lower(L[e].n)))}, so ${left.length > 1 ? 'they are' : 'it is'} left out.`;
+};
 function today() {
   const k = nextKey(),
     P = S.plan[k],
-    xs = exFor(k, S.sel),
+    kit = kitNow(),
+    xs = exFor(k, S.sel, kit),
+    left = fitTo(
+      kit,
+      P.ex.map(([e]) => e),
+    ).out,
     swapped = S.sel.length < 2 && S.plan[k].ex.some(([e]) => L[e].solo),
     first = xs[0] && target('me', xs[0].id),
     mins = sessMin(xs, S.sel.length),
-    when = !S.pick && nextUp().t ? nextUp() : null;
+    due = nextUp(),
+    trainedToday = cal.trained(S, Date.now()),
+    /* one line on where this session comes from in the plan */
+    from =
+      due.k !== k
+        ? due.why === 'today'
+          ? 'In place of ' + esc(S.plan[due.k].name)
+          : 'Your choice'
+        : due.why === 'today'
+          ? startsAt(due.t)
+            ? 'Today' + startsAt(due.t)
+            : 'Planned today'
+          : due.why === 'missed'
+            ? 'Still to do from ' + (iso(due.t) === iso(Date.now()) ? 'today' : weekday(due.t))
+            : due.why === 'later'
+              ? (trainedToday ? 'Next, ' : '') + weekday(due.t) + startsAt(due.t)
+              : 'Next up';
   const recent = (x) => !isSample(x, S.sample) && Date.now() - x.t < 36 * 36e5,
     hard = S.cardio.find((c) => c.rpe >= 7 && recent(c)),
     test = S.tests.find(recent),
@@ -600,10 +643,10 @@ function today() {
     return `<i class="${t === mid(Date.now()) ? 'now' : ''}">${s ? '<u style="background:#0a0a0a"></u>' : ''}${c ? '<u style="background:#1f4fe0"></u>' : ''}</i>`;
   }).join('');
   return `<div class="scr"><div class="field"><div class="w">
-  <div class="row sp"><b>${S.act ? 'In progress' : (light() ? 'Lighter week' : when ? (when.i ? weekday(when.t) + startsAt(when.t) : startsAt(when.t) ? 'Today' + startsAt(when.t) : 'Planned today') : 'Next up') + ', about ' + mins + ' min'}</b><button class="wk" data-a="pgo" data-v="h" aria-label="This week: ${did} active ${did === 1 ? 'day' : 'days'}. Open history">${wk}</button></div>
+  <div class="row sp"><b>${S.act ? 'In progress' : (trainedToday ? 'Done today. ' : '') + (light() && !trainedToday ? 'Lighter week' : from) + (trainedToday ? '' : ', about ' + mins + ' min')}</b><button class="wk" data-a="pgo" data-v="h" aria-label="This week: ${did} active ${did === 1 ? 'day' : 'days'}. Open history">${wk}</button></div>
   <h1 class="h1s" style="margin-top:4px">${esc(S.act ? S.act.name : P.name)}</h1>
   ${S.act ? '' : `<div class="tpic">${!xs[0] || !first ? '' : first.manual ? `<p>${first.line}</p>` : pic(first.w, xs[0].id)}</div><div class="row wrap" role="group" aria-label="Who is training" style="margin-top:10px">${S.people.map((p) => chip('sel', p.id, S.sel.includes(p.id), p.name)).join('')}<button class="chip" data-a="sheet" data-v="people" aria-label="Add a training partner">+</button></div>`}
-  <button class="btn k full" style="margin-top:12px" data-a="${S.act ? 'resume' : 'start'}">${S.act ? 'Back to workout' : S.sel.length > 1 ? 'Start together' : 'Start'}</button></div></div>
+  <div class="row" style="margin-top:12px">${S.act ? '' : `<button class="btn k kit" data-a="sheet" data-v="kit" aria-label="Equipment today: ${KITS[kit]}. Tap to change">${KIT_SHORT[kit]} ▾</button>`}<button class="btn k grow" data-a="${S.act ? 'resume' : 'start'}">${S.act ? 'Back to workout' : S.sel.length > 1 ? 'Start together' : 'Start'}</button></div></div></div>
   <div class="pad fill">${
     S.act
       ? '<p class="mute" style="padding-block:10px">You have a workout in progress. Everything you have logged so far is saved.</p>'
@@ -619,7 +662,7 @@ function today() {
       return `<button class="rowl" data-a="how" data-v="${x.id}"><img class="th" data-th="${x.id}" alt=""><b class="one">${L[x.id].n}</b><span class="n">${tgt(x.id, g)}<span class="s mute" style="font-weight:500"> · ${x.n} ${x.n === 1 ? 'set' : 'sets'}</span></span></button>`;
     })
     .join('')}</div>
-  ${test ? `<p class="s" style="margin-top:6px">You did a ${test.kind} test on ${longDate(test.t)}. If your legs still feel it, stop your leg exercises a little earlier today.</p>` : hard ? `<p class="s" style="margin-top:6px">You rated your cardio on ${longDate(hard.t)} as ${hard.rpe} out of 10. If your legs still feel it, stop your leg exercises a little earlier today.</p>` : swapped ? '<p class="s mute hint" style="margin-top:6px">You are training alone, so the bench press has been changed to dumbbells.</p>' : ''}`
+  ${test ? `<p class="s" style="margin-top:6px">You did a ${test.kind} test on ${longDate(test.t)}. If your legs still feel it, stop your leg exercises a little earlier today.</p>` : hard ? `<p class="s" style="margin-top:6px">You rated your cardio on ${longDate(hard.t)} as ${hard.rpe} out of 10. If your legs still feel it, stop your leg exercises a little earlier today.</p>` : kit !== 'gym' ? `<p class="s mute" style="margin-top:6px">${fitted(xs, left)}</p>` : swapped ? '<p class="s mute hint" style="margin-top:6px">You are training alone, so the bench press has been changed to dumbbells.</p>' : ''}`
   }
   <div class="tiles" style="grid-template-columns:repeat(5,1fr);margin-top:auto;padding-top:10px">${[
     ['mrun', 'lift', 'Warm up'],
@@ -643,26 +686,31 @@ const dayOn = (t) => {
     now = iso(Date.now()),
     logs = S.log.filter((x) => iso(x.t) === d),
     cardio = S.cardio.filter((x) => iso(x.t) === d),
-    k = d >= now && !logs.length ? planOn(t) : null,
+    /* extras leave the day's plan standing */
+    k = d >= now && !cal.trained(S, t) ? planOn(t) : null,
     early = k && doneIn(k, t),
-    name = logs.length ? logs[0].name : k ? S.plan[k].name : '',
+    late = !logs.length && cal.missed(S, Date.now()).find((x) => iso(x.t) === d)?.k,
+    name = logs.length ? logs[0].name : k || late ? S.plan[k || late].name : '',
     said = logs.length
       ? name + ', done'
       : early
         ? `${name}, already done on ${weekday(early.t)}`
         : k
           ? name + ', planned' + startsAt(t)
-          : d < now
-            ? cardio.length
-              ? ''
-              : 'Nothing logged'
-            : 'Rest day';
+          : late
+            ? name + ', missed'
+            : d < now
+              ? cardio.length
+                ? ''
+                : 'Nothing logged'
+              : 'Rest day';
   return {
     d,
     logs,
     cardio,
     k,
     early,
+    late,
     past: d < now,
     name,
     due: k && !early,
@@ -684,11 +732,19 @@ const dayRows = (t) => {
         row(
           `data-a="open" data-v="log:${x.id}"`,
           esc(x.name) + '<span class="need ok">Done</span>',
-          names(x.ex.map((e) => [e.id])),
+          (x.counts ? `Counted as ${esc(S.plan[x.counts].name)}. ` : x.extra ? 'Extra workout. ' : '') +
+            names(x.ex.map((e) => [e.id])),
           i ? '' : also,
         ),
       )
       .join('');
+  if (o.late)
+    return row(
+      `data-a="doMissed" data-v="${o.late}"`,
+      esc(o.name) + '<span class="need">Missed</span>',
+      names(S.plan[o.late].ex),
+      also,
+    );
   if (o.past)
     return o.cardio.length
       ? row(`data-a="open" data-v="cardio:${o.cardio[0].id}"`, '', '', also)
@@ -731,7 +787,7 @@ function month(sel) {
       continue;
     }
     const o = dayOn(t);
-    cells += `<button class="${o.logs.length ? 'did' : o.due ? 'due' : ''}${o.now ? ' now' : ''}" ${cellAttrs(o, sel)}><b>${new Date(t).getDate()}${o.cardio.length ? '<i></i>' : ''}</b><span>${o.logs.length || o.due ? esc(o.name) : ''}</span></button>`;
+    cells += `<button class="${o.logs.length ? 'did' : o.due ? 'due' : o.late ? 'late' : ''}${o.now ? ' now' : ''}" ${cellAttrs(o, sel)}><b>${new Date(t).getDate()}${o.cardio.length ? '<i></i>' : ''}</b><span>${o.logs.length || o.due || o.late ? esc(o.name) : ''}</span></button>`;
   }
   return `<div class="month"><div class="dow" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<span>${x}</span>`).join('')}</div><div class="mdays">${cells}</div>${LEGEND}</div>`;
 }
@@ -750,8 +806,9 @@ function weekGrid(sel) {
         });
       if (o.due) {
         const xs = S.plan[o.k].ex.map(([id, n]) => ({ id, n }));
-        blocks.push({ cls: 'due', name: o.name, at: timeOn(t), long: sessMin(xs, 1) / 60 });
+        blocks.push({ cls: 'due', name: S.plan[o.k].name, at: timeOn(t), long: sessMin(xs, 1) / 60 });
       }
+      if (o.late) blocks.push({ cls: 'late', name: o.name, at: timeOn(t), long: 1 });
       return { t, o, blocks };
     }),
     timed = days.flatMap((x) => x.blocks.filter((b) => b.at)),
@@ -781,7 +838,7 @@ function weekGrid(sel) {
 }
 /* the picked day: its exercises, and a way to change it */
 const pickedDay = (sel) =>
-  `<div class="picked">${dayRows(picked())}${sel >= iso(Date.now()) && !dayOn(picked()).logs.length ? `<button class="btn full" data-a="day" data-v="${sel}">${planOn(picked()) ? 'Edit this day' : 'Plan this day'}</button>` : ''}</div>`;
+  `<div class="picked">${dayRows(picked())}${sel >= iso(Date.now()) && !dayOn(picked()).logs.length ? `<button class="btn full" data-a="day" data-v="${sel}">${planOn(picked()) ? 'Edit this day' : 'Plan this day'}</button>` : dayOn(picked()).late ? `<button class="btn full" data-a="doMissed" data-v="${dayOn(picked()).late}">Do it next</button>` : ''}</div>`;
 function calendar() {
   const mon = S.pv === 'm',
     from = dayAt(monday(Date.now()), calAt * 7),
@@ -796,7 +853,7 @@ function calendar() {
       : `<div class="over"><p>You have not chosen your training days yet. Tap a day to put a session on it, or begin with ${base} and change them afterwards.</p><button class="btn p" data-a="usualDays">Use ${base}</button></div>`;
   const loose = cal.unplaced(S).map((k) => esc(S.plan[k].name)),
     note = loose.length
-      ? `<p class="s mute">${loose.join(' and ')} ${loose.length > 1 ? 'have' : 'has'} no day yet. Tap a day to choose one.</p>`
+      ? `<p class="s mute">${loose.join(' and ')} ${loose.length > 1 ? 'have' : 'has'} no day yet. Tap a day.</p>`
       : '';
   return `<div class="scr fixed"><div class="field"><div class="w"><div class="row sp"><h1 class="h1s">${title}</h1><button class="chip sm" data-a="pv" data-v="s">Sessions</button></div>
   <div class="row" style="margin-top:10px"><button class="chip sm" data-a="wk" data-v="-1" aria-label="Earlier ${what}">‹</button><div class="segt grow" style="background:#0002"><button data-a="pv" data-v="m" aria-pressed="${mon}">Month</button><button data-a="pv" data-v="w" aria-pressed="${!mon}">Week</button></div><button class="chip sm" data-a="wk" data-v="1" aria-label="Later ${what}">›</button></div></div></div>
@@ -1155,9 +1212,14 @@ function finish() {
       const h = hist('me', x.id, 1);
       return !L[x.id].u && L[x.id].st && h.length && best(x.sets.me) > Math.max(...h.map((q) => best(q.sets))) + 0.05;
     }),
-    any = a.ex.some((x) => Object.values(x.sets).some((q) => q.length));
+    any = a.ex.some((x) => Object.values(x.sets).some((q) => q.length)),
+    means = any ? cal.standsFor(S, a.plan, a.t) : {},
+    other = means.counts || means.trade,
+    stands = !other
+      ? ''
+      : `<div class="over" style="margin:0"><p>${a.extra ? `This is an extra workout. ${esc(S.plan[other].name)} is still to do.` : means.counts ? `This counts as ${esc(S.plan[other].name)}.` : `${esc(S.plan[other].name)} moves to ${weekday(cal.elsewhere(S, a.plan, a.t, a.t))}, and this takes its place today.`}</p><button class="btn" data-a="extra">${a.extra ? 'Let it count' : 'Make it an extra instead'}</button></div>`;
   return `<div class="field" style="flex:none;padding-block:10px 18px"><div class="w" style="display:block"><button class="link" data-a="unfin">Back</button><h1 class="h1s" style="margin:2px 0 12px">${sets ? 'Good work' : 'You have not logged anything yet'}</h1><div class="two"><div><div class="big" style="font-size:52px">${Math.max(1, Math.round((a.fin - a.t) / 6e4))}</div><b>Minutes</b></div><div><div class="big" style="font-size:52px">${sets}</div><b>Your sets</b></div></div>${pr.length ? `<p style="margin-top:12px;font-size:18px"><b>Highest estimated maximum so far:</b> ${pr.map((x) => L[x.id].n).join(', ')}</p>` : ''}</div></div>
-  <div class="ctl" style="flex:1;min-height:0;align-content:start;overflow:auto">${me.length ? `<pre class="selectable" style="margin:0;font:inherit;white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:12px;max-height:26dvh;overflow:auto">${esc(summary(a))}</pre>` : ''}</div>
+  <div class="ctl" style="flex:1;min-height:0;align-content:start;overflow:auto">${stands}${me.length ? `<pre class="selectable" style="margin:0;font:inherit;white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:12px;max-height:26dvh;overflow:auto">${esc(summary(a))}</pre>` : ''}</div>
   <div class="ctl" style="padding-top:0"><div class="row">${me.length ? '<button class="btn" style="min-height:62px" data-a="copyS">Copy for Strava</button>' : ''}<button class="btn p grow" style="min-height:62px;font-size:21px" data-a="done">${any ? 'Save workout' : 'Leave without saving'}</button></div></div>`;
 }
 /* ---------- sheets */
@@ -1267,6 +1329,18 @@ const SH = {
     `<h2>${v === 'w' ? 'Weight, ' + S.unit : L[cur().id].u ? 'Seconds' : 'Reps'}</h2><input id="fNum" inputmode="decimal" autocomplete="off" aria-label="Number" value="${v === 'w' ? wt(A().w) : A().r}"><button class="btn p" data-a="setNum" data-v="${v}">Set</button>${X_}`,
   note: () =>
     `<h2>Note on ${L[cur().id].n}</h2><label>What would you like to remember next time?<textarea id="fNote" maxlength="200">${esc(noteFor(cur()))}</textarea></label><button class="btn p" data-a="setNote">Save</button>${X_}`,
+  kit: () => {
+    const k = nextKey(),
+      ids = S.plan[k].ex.map(([e]) => e);
+    return `<h2>What equipment do you have today?</h2><p>${esc(S.plan[k].name)} will change to suit it, and it still counts. Your plan stays as it is.</p>${Object.keys(
+      KITS,
+    )
+      .map((o) => {
+        const f = fitTo(o, ids);
+        return `<button class="rowl" data-a="setKit" data-v="${o}" aria-pressed="${o === kitNow()}"><span class="grow"><b>${KITS[o]}${o === kitNow() ? ' ✓' : ''}</b><br><span class="s mute">${f.lifts.map((x) => L[x.id].n).join(', ') || 'Nothing in this session'}${f.out.length ? `. Leaves out the ${both(f.out.map((e) => lower(L[e].n))).replace(' or the ', ' and the ')}` : ''}</span></span></button>`;
+      })
+      .join('')}<p class="s mute">If only one machine is taken, start the workout and use Swap instead.</p>${X_}`;
+  },
   light: () => {
     const weeks = new Set(S.log.filter((s) => !s.light).map((s) => Math.floor((Date.now() - s.t) / (7 * DAY))));
     let run = 0;
@@ -1671,7 +1745,7 @@ const useNext = (X) => {
 };
 /* with company, the barbell session comes first, unless today already has a plan */
 const withPartners = () => {
-  if (!S.pick && nextUp().i !== 0) S.pick = 'A';
+  if (!S.pick && nextUp().why !== 'today') S.pick = 'A';
 };
 const ACT = {
   tab: (v) => {
@@ -1719,8 +1793,14 @@ const ACT = {
   },
   start: () => {
     const k = nextKey(),
-      xs = exFor(k, S.sel);
-    if (!xs.length) return toast('This session is empty. Add an exercise to it first.');
+      kit = kitNow(),
+      xs = exFor(k, S.sel, kit);
+    if (!xs.length)
+      return toast(
+        S.plan[k].ex.length
+          ? 'Nothing in this session can be done with that equipment. Choose another session.'
+          : 'This session is empty. Add an exercise to it first.',
+      );
     try {
       ac = ac || new AudioContext();
     } catch (e) {}
@@ -1737,7 +1817,7 @@ const ACT = {
       p: 'me',
       rest: {},
       open: true,
-      ...(S.plan[k].kit ? { kit: S.plan[k].kit } : {}),
+      ...(kit !== 'gym' ? { kit } : S.plan[k].kit ? { kit: S.plan[k].kit } : {}),
     };
     prep();
     vt(draw);
@@ -2030,10 +2110,29 @@ const ACT = {
   },
   copyS: () => copy(summary(A())),
   copyL: (v) => copy(summary(S.log.find((s) => s.id === v))),
+  /* on the finish screen: whether an alternative stands in for the planned session or is on top of it */
+  extra: () => {
+    A().extra = !A().extra;
+    vt(gym);
+  },
+  setKit: (v) => {
+    if (v === 'gym') delete S.kit;
+    else S.kit = { k: v, d: iso(Date.now()) };
+    shut();
+    vt(draw);
+  },
+  /* do a missed session next */
+  doMissed: (k) => {
+    S.pick = k;
+    tab = 'today';
+    vt(draw);
+  },
   done: () => {
     const a = A(),
+      means = cal.standsFor(S, a.plan, a.t),
       ex = a.ex.filter((x) => x.knee || x.note !== undefined || Object.values(x.sets).some((q) => q.length));
-    if (ex.some((x) => Object.values(x.sets).some((q) => q.length)))
+    if (ex.some((x) => Object.values(x.sets).some((q) => q.length))) {
+      if (means.trade && !a.extra) cal.setDate(S, a.plan, a.t, '', a.t);
       S.log.push({
         id: a.id,
         t: a.t,
@@ -2043,8 +2142,11 @@ const ACT = {
         who: a.who,
         ...(rating(a.rpe) ? { rpe: a.rpe } : {}),
         light: a.light,
+        ...(a.extra ? { extra: true } : means.counts ? { counts: means.counts } : {}),
         ex,
       });
+      delete S.kit;
+    }
     S.act = null;
     S.pick = null;
     S.sel = ['me'];
@@ -2145,7 +2247,7 @@ const ACT = {
     $('fTime').value = '';
   },
   usualDays: () => {
-    S.week = S.days === 3 ? { A: 1, B: 3, C: 5 } : { A: 2, B: 5 };
+    cal.useDays(S, Date.now());
     vt(draw);
   },
   setDay: (v) => {

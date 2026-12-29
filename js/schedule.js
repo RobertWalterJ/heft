@@ -6,7 +6,10 @@
    S.hours  the usual start time of each session: { A: '18:00' }
    S.times  the start time for a single date, or '' for no set time
 
-   A session with no weekday still takes its turn on days when nothing is planned. */
+   A session with no weekday still takes its turn on days when nothing is planned.
+
+   In the log, plan is the session that was done. counts is the session it stood in for, if it was an alternative, and
+   extra marks a workout done on top of the plan. */
 const ALL = ['A', 'B', 'C'];
 
 /* ---------- dates. Noon is used throughout, so a change of clocks never moves a day. */
@@ -32,28 +35,57 @@ export const planOn = (S, t) => {
   return keys(S).includes(own) ? own : usual(S, t);
 };
 export const timeOn = (S, t) => S.times[iso(t)] ?? (S.hours[planOn(S, t)] || '');
-/* a session done earlier or later in the same week than planned is still done */
-export const doneIn = (S, k, t) => S.log.find((x) => x.plan === k && monday(x.t) === monday(t));
+const did = (x, k) => (x.plan === k && !x.counts) || x.counts === k;
+/* a session done earlier or later in the same week than planned is still done, and so is one an alternative stood in for */
+export const doneIn = (S, k, t) => S.log.find((x) => did(x, k) && monday(x.t) === monday(t));
+/* whether a workout has already been done on a day, not counting extras */
+export const trained = (S, t) => S.log.some((x) => !x.extra && iso(x.t) === iso(t));
 export const scheduled = (S) => order(S).some((k) => S.week?.[k] != null);
 /* the sessions that have no weekday, once at least one has */
 export const unplaced = (S) => (scheduled(S) ? order(S).filter((k) => S.week[k] == null) : []);
 
-const lastDone = (S, k) => Math.max(0, ...S.log.filter((x) => x.plan === k).map((x) => x.t));
+const lastDone = (S, k) => Math.max(0, ...S.log.filter((x) => did(x, k)).map((x) => x.t));
 const longestAgo = (S, ks) => ks.reduce((a, b) => (lastDone(S, b) < lastDone(S, a) ? b : a));
 
-/* What to do next: { k } and, if it is planned for a day, that day as { t, i }, where i is how many days away it is.
-   Today's plan comes first, then a session with no weekday that has not been done this week, then the next planned day. */
+/* the days of this week whose session was not done and has not been moved to a later day, earliest first */
+export const missed = (S, now) => {
+  const days = [];
+  for (let t = monday(now); iso(t) <= iso(now); t = dayAt(t, 1)) {
+    const k = planOn(S, t);
+    if (iso(t) === iso(now) && !trained(S, now)) break;
+    if (k && k !== 'X' && !doneIn(S, k, t) && !elsewhere(S, k, t, now)) days.push({ k, t });
+  }
+  return days;
+};
+
+/* What to do next, as { k, why } and, if it belongs to a day, that day as t.
+   why is today, missed (earlier this week), loose (it has no weekday), later, or turn (no days have been chosen). */
 export const nextUp = (S, now) => {
   let next = null;
-  for (let i = 0; i < 21 && !next; i++) {
+  for (let i = trained(S, now) ? 1 : 0; i < 21 && !next; i++) {
     const t = dayAt(now, i),
       k = planOn(S, t);
-    if (k && !doneIn(S, k, t)) next = { k, t, i };
+    if (k && !doneIn(S, k, t)) next = { k, t, why: i ? 'later' : 'today' };
   }
-  if (next?.i === 0) return next;
+  if (next?.why === 'today') return next;
+  const [late] = missed(S, now);
+  if (late) return { ...late, why: 'missed' };
   const waiting = unplaced(S).filter((k) => !doneIn(S, k, now));
-  if (waiting.length) return { k: longestAgo(S, waiting) };
-  return next || { k: longestAgo(S, order(S)) };
+  if (waiting.length) return { k: longestAgo(S, waiting), why: 'loose' };
+  return next || { k: longestAgo(S, order(S)), why: 'turn' };
+};
+
+/* What doing session k at a time means for the plan:
+   { counts }  it is an alternative, and stands in for that session
+   { trade }   it was planned for later this week, so today's session takes that day instead
+   {}          it is simply itself */
+export const standsFor = (S, k, t) => {
+  const due = nextUp(S, t);
+  if (due.k === k || due.why === 'later') return {};
+  if (k === 'X') return { counts: due.k };
+  if (due.why !== 'today') return {};
+  if (elsewhere(S, k, t, t)) return { trade: due.k };
+  return doneIn(S, k, t) ? { counts: due.k } : {};
 };
 
 /* ---------- changing the plan */
@@ -88,6 +120,18 @@ export const setDate = (S, k, t, at, now) => {
   tidyDates(S);
 };
 
+/* a change to the usual week starts from today: the days already gone keep what was planned for them */
+const keepPast = (S, now, change) => {
+  const past = [];
+  for (let t = monday(now); iso(t) < iso(now); t = dayAt(t, 1)) past.push([t, planOn(S, t) || '-']);
+  change();
+  for (const [t, k] of past) S.dates[iso(t)] = k;
+  tidyDates(S);
+};
+/* the usual days to begin with */
+export const useDays = (S, now) =>
+  keepPast(S, now, () => (S.week = S.days === 3 ? { A: 1, B: 3, C: 5 } : { A: 2, B: 5 }));
+
 /* put session k (or '-' for rest) on this weekday every week */
 export const setWeekday = (S, k, t, at, now) => {
   const day = new Date(t).getDay(),
@@ -106,7 +150,7 @@ export const setWeekday = (S, k, t, at, now) => {
     if (at) S.hours[k] = at;
     else delete S.hours[k];
   }
-  S.week = week;
+  keepPast(S, now, () => (S.week = week));
   for (const x of [t, other])
     if (x) {
       delete S.dates[iso(x)];

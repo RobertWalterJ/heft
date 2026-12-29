@@ -1520,3 +1520,16 @@ body:has(#note) #toast {
     min-height: 44px;
   }
 }
+
+/* a session that was planned earlier this week and not done */
+.month .late {
+  border: 2px dashed var(--mute);
+  padding: 1px 2px !important; /* the border takes its room from the padding, so the row stays the same height */
+}
+.btn.kit {
+  background: none;
+  color: #0a0a0a;
+  border: 2px solid #0a0a0a;
+  padding-inline: 12px;
+  font-size: 16px;
+}
